@@ -139,3 +139,8 @@ Playwright/Chromium muss installiert sein. Browser-Tests immer auch mit 360 px B
 `1669008` Übersicht lesbar · `a13f3a8` Menü mit 9-Punkte-Symbol · `e92b2f7` Fußleisten-Buttons entfernt ·
 `bee82e4` Ø-Kaufkurs-Karte · `c86b1d6` Revert der Karte. Ausgangsstand im Repo: `18876e1`.
 Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
+
+## Zyklus-Dashboard (zyklus.js, ab Build 2026-11-29.1)
+- Eigene Seite „Zyklus“ im Menü; Skript wird beim ersten Öffnen nachgeladen (`showCycle()` in index.html), läuft ohne Pyodide.
+- Quellen: Kurs-Historie blockchain.com (Ersatz: OKX-Indexkerzen), On-Chain BGeometrics Free-Plan (15 Abrufe/Tag → 20 h Cache in localStorage, `kt-zyk-*`), Fear & Greed alternative.me, Funding/OI/Long-Short OKX.
+- Score je Indikator 0 (Boden-Schwelle) … 100 (Top-Schwelle), Gesamtscore = Mittelwert. Schwellen stehen direkt in `build()`.
