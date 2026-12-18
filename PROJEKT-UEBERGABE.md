@@ -169,3 +169,16 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
 - Neu: `tests/test_midnight_ui.py` als UI-Smoke-Test für 320/360/390/768/1280 px
   gegen eine synthetische API-Brücke (echtes HTML, kein echtes Pyodide/Netz).
   Ausführen mit installiertem Playwright-Chromium; optional `CHROMIUM_PATH` setzen.
+
+## Midnight Premium – Entwurf konsequent umgesetzt (Build 2026-12-18.3)
+- Kompakte Portfolio-Karte mit Ergebnis, Einzahlungen und Aufteilungsbalken; bei mehr
+  als drei Beständen werden die kleineren Bestände unter „Weitere“ zusammengefasst,
+  alle Einzelwerte bleiben unter „Bestände im Detail“ abrufbar.
+- Realisiert / Unrealisiert als zwei Hauptkennzahlen. Vollständiger Ergebnis-Rechenweg
+  bleibt unter „Ergebnis im Detail“; Warnungen bleiben sichtbar.
+- Einzelne Positionskarten mit Kursgewinn/-verlust im Vordergrund; Einstieg, Margin,
+  Hebel, Liquidation, Funding und manuelle Margin-Korrektur bleiben erhalten.
+- Auf dem Desktop zweispaltiges Dashboard, mobil kompakt gestapelt. Keine Änderung
+  an Python, Steuerrechnungen, Importlogik oder der lokalen Datenbank.
+- `node tests/test_midnight_render.js` prüft die tatsächlichen JS-Renderfunktionen
+  mit synthetischen Zahlen (inkl. fehlender Kurse, Allokationsgruppen und leerem Bestand).

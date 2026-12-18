@@ -90,6 +90,10 @@ async def main():
             await fit("dash")
             assert await page.locator(".dash-review").count()==1
             assert await page.locator(".pos-preview").count()==2
+            assert await page.locator(".premium-metric").count()==2
+            await page.locator("#allocationDetails summary").click()
+            assert await page.locator("#allocationDetails").evaluate("el=>el.open")
+            await page.locator("#allocationDetails summary").click()
             assert await page.locator(".appnav-btn[data-dest=dash]").get_attribute("aria-current")=="page"
             expected="fixed" if width<721 else "sticky"
             assert await page.locator(".appnav").evaluate("el=>getComputedStyle(el).position")==expected

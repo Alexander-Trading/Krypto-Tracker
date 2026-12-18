@@ -611,6 +611,140 @@ button.act.primary{background:var(--a20);color:var(--accent-ink);border-color:va
 @media(max-width:360px){.wrap{padding-inline:max(11px,env(safe-area-inset-left)) max(11px,env(safe-area-inset-right))}.hright{flex:0 1 auto}.brand{gap:6px}.themetoggle button{padding-inline:6px}.appnav-btn{font-size:10px}.hero-v{font-size:32px}}
 @media print{.appnav{display:none!important}.dash-review{display:none!important}.wrap{padding:0!important}}
 
+
+/* Midnight Premium — original mobile design, expanded on wider screens. */
+:root[data-theme="dark"]{
+  --bg:#090F19;--panel:#141E2C;--panel-2:#192838;--raise:#22364F;
+  --line:#253246;--line-2:#30445F;--fg:#F2F6FC;--dim:#A1B3C9;--faint:#96A8C0;
+  --hero-grad:linear-gradient(140deg,#172B44 0%,#132237 58%,#122033 100%);
+  --coin-btc:#F5AA47;--coin-eth:#8EA7FF;--coin-usdc:#50D9A5;--coin-usdt:#61C7BE;
+  --review-bg:#2C2419;--review-fg:#F5CF94;--review-line:#4B3823;
+}
+:root[data-theme="light"]{
+  --coin-btc:#A86110;--coin-eth:#4A64C8;--coin-usdc:#157451;--coin-usdt:#12736A;
+  --review-bg:#FFF4DF;--review-fg:#8B5513;--review-line:#E7D1AA;
+}
+body{background:var(--bg)}
+.wrap{max-width:1120px}
+header{margin-bottom:22px}
+.brand .logo{border:0;background:linear-gradient(155deg,var(--raise),var(--panel));box-shadow:none}
+.themetoggle{background:none;border:0;padding:0}
+.themetoggle button{width:44px;height:44px;min-height:44px;border:1px solid var(--line);border-radius:14px;font-size:23px;line-height:1;padding:0;background:var(--panel);color:var(--a20)}
+.themetoggle button.on{display:none}
+.themetoggle button:hover{background:var(--raise)}
+.appnav{border-radius:18px;padding:4px;margin-bottom:25px;box-shadow:none;background:var(--nav-bg)}
+.appnav-btn[aria-current="page"],.appnav-btn.is-current{background:color-mix(in srgb,var(--a20) 12%,var(--nav-bg));color:var(--a20)}
+.premium-dashboard,.premium-empty{display:flex;flex-direction:column;min-width:0}
+.premium-main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.premium-overview,.premium-next{display:flex;flex-direction:column;gap:12px;min-width:0}
+.premium-next:empty{display:none}
+.hero.premium-hero{display:flex;flex-direction:column;gap:20px;padding:24px;border:1px solid color-mix(in srgb,var(--a20) 15%,var(--line));border-radius:21px;background:var(--hero-grad);box-shadow:none}
+.premium-hero .hero-l,.premium-hero .hero-r{width:100%;flex:none;min-width:0}
+.premium-hero .hero-r{border:0;border-top:1px solid var(--line-2);padding:16px 0 0}
+.portfolio-top{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--dim)}
+.market-status{font-size:11px;display:inline-flex;align-items:center;gap:6px;color:var(--dim)}
+.market-status i{height:6px;width:6px;border-radius:50%;background:var(--a20)}
+.premium-hero .hero-v{font-size:clamp(34px,5vw,52px);font-weight:700;letter-spacing:-.05em;line-height:1.04;margin:12px 0}
+.delta-line{font-size:15px;font-weight:600;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.delta-line.up,.breakdown-row b.up,.position-big.up,.position-return.up{color:var(--up)}
+.delta-line.down,.breakdown-row b.down,.position-big.down,.position-return.down{color:var(--down)}
+.delta-line>span:first-child{margin-right:3px}
+.premium-hero .hero-vs{margin-top:5px;font-size:12px;color:var(--dim)}
+.premium-hero .alloc{height:8px;gap:3px;margin:0 0 12px;border-radius:8px;background:var(--line)}
+.premium-hero .alloc i{border-radius:3px;min-width:0}
+.alloc-labels{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.alloc-chip{display:inline-flex;align-items:center;gap:5px;line-height:1.5}
+.alloc-chip i{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%}
+.alloc-chip b{color:var(--fg);font-weight:600}
+.allocation-detail{margin-top:9px}
+.allocation-detail summary,.premium-breakdown summary{font-weight:500;cursor:pointer;color:var(--a20);font-size:12px;padding:6px 0;list-style:none}
+.allocation-detail summary::-webkit-details-marker,.premium-breakdown summary::-webkit-details-marker{display:none}
+.allocation-detail summary::after,.premium-breakdown summary::after{content:"＋";margin-left:8px}
+.allocation-detail[open] summary::after,.premium-breakdown[open] summary::after{content:"−"}
+.allocation-detail .legend{border-top:1px solid var(--line-2);padding-top:10px;margin-top:3px}
+.premium-hero .lsplit{margin:8px 0 0;font-size:11px;line-height:1.45}
+.premium-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.premium-metric{box-shadow:none;border-radius:16px;padding:17px 16px}
+.premium-metric .tile-k{font-size:13px;font-weight:500;letter-spacing:0}
+.premium-metric .tile-v{font-size:clamp(20px,3vw,31px);line-height:1.14;font-weight:650;margin:6px 0;letter-spacing:-.03em}
+.premium-metric .tile-s{font-size:11.5px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
+.section-head h2{margin:0;color:var(--fg);font-size:17px;font-weight:600;letter-spacing:-.025em}
+.text-action{flex:none;color:var(--a20);font:500 13px var(--sans);background:none;border:0;cursor:pointer;min-height:38px;padding:5px 0 5px 7px}
+.text-action:focus-visible,.allocation-detail summary:focus-visible,.premium-breakdown summary:focus-visible{outline:2px solid var(--a20);outline-offset:3px;border-radius:4px}
+.preview-list{display:grid;gap:9px}
+.preview-list .pos-preview{border:1px solid var(--line);border-radius:15px;background:var(--panel);min-height:70px;padding:13px 15px}
+.preview-list .pos-preview:hover{background:var(--panel-2)}
+.pos-symbol{width:40px;height:40px;border-radius:50%;font-weight:650;font-size:13px;background:var(--raise)}
+.pos-symbol.btc{background:var(--coin-btc);color:#18202C;font-size:24px;font-weight:700}
+.pos-symbol.eth{background:var(--coin-eth);color:#18202C;font-size:24px}
+.pos-preview-label b{font-size:14px}
+.pos-preview-value b{font-size:15px}
+.side-label.long,.side-pill.long{color:var(--up)}
+.side-label.short,.side-pill.short{color:var(--down)}
+.dash-review{margin:0;min-height:56px;background:var(--review-bg);color:var(--review-fg);border-color:var(--review-line);padding:11px 14px;border-radius:13px}
+.dash-review b,.dash-review svg,.dash-review small{color:var(--review-fg)}
+.dash-review small{font-size:11.5px}
+.dash-warning{margin:0 0 14px}
+.premium-breakdown{padding:10px 14px;box-shadow:none;border-radius:14px}
+.premium-breakdown summary{color:var(--dim);font-size:13px;padding:6px 0}
+.breakdown-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 0;font-size:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.breakdown-row b{font-variant-numeric:tabular-nums;font-weight:600}
+.premium-breakdown .tag{font-family:var(--sans)!important}
+.premium-position-detail{border-radius:20px}
+.position-head{display:flex;align-items:center;gap:12px;padding:20px 20px 10px}
+.position-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.position-name .ct{margin-bottom:3px;font-size:17px}
+.position-date{color:var(--dim);font-size:11px;text-align:right}
+.side-pill{font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:var(--panel-2)}
+.position-type{font-size:12px;color:var(--dim);margin-left:7px}
+.position-pnl{padding:8px 22px 20px}
+.position-big{font-size:clamp(26px,4vw,36px);font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.1;margin:7px 0}
+.position-return{font-weight:600;font-size:13px}
+.position-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 15px 15px}
+.position-stats .stat{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);padding:12px 14px}
+.position-stats .tile-v{font-size:clamp(16px,2.4vw,24px)}
+.margin-panel{padding:0 20px 16px}
+.margin-panel .note{gap:12px;flex-wrap:wrap}
+.margin-panel .note>span{flex:1 1 200px;min-width:0}
+.empty-start{margin-top:12px;text-align:center;padding:24px 20px}
+.empty-start h3{margin:0 0 6px;font-size:17px}.empty-start p{margin:0 auto 15px;max-width:38ch;color:var(--dim);font-size:13px}
+@media(min-width:950px){
+  .premium-main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+  .premium-next{padding-top:0}
+  .premium-next .section-head{min-height:30px}
+  .premium-overview .hero-v{font-size:50px}
+  .premium-dashboard .dash-lower{margin-top:8px}
+}
+@media(max-width:720px){
+  .wrap{padding-top:max(16px,env(safe-area-inset-top));padding-bottom:calc(105px + env(safe-area-inset-bottom))}
+  header{margin-bottom:16px;gap:6px}
+  .brand .logo{height:38px;width:38px;flex-basis:38px}
+  h1{font-size:19px}
+  .hmeta{font-size:11px;color:var(--dim)}
+  .appnav{bottom:0;margin:0;padding:7px max(9px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left));border-radius:0;border:0;border-top:1px solid var(--line)}
+  .appnav-btn{min-height:53px;border-radius:10px;gap:5px;font-size:10.5px}
+  .appnav-btn[aria-current="page"],.appnav-btn.is-current{background:transparent}
+  .appnav-btn[aria-current="page"] svg,.appnav-btn.is-current svg{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--a20) 30%,transparent))}
+  .hero.premium-hero{padding:21px 18px;gap:17px;border-radius:19px}
+  .premium-hero .hero-v{font-size:clamp(32px,9vw,44px);margin:10px 0}
+  .premium-hero .hero-r{padding-top:14px}
+  .premium-metric{padding:14px 12px}
+  .premium-metric .tile-v{font-size:clamp(17px,5.8vw,23px)}
+  .premium-main{gap:16px}
+  .premium-next{gap:11px}
+  .alloc-labels{font-size:11.5px;gap:7px}
+  .preview-list .pos-preview{padding:12px;gap:9px}
+  .preview-list .pos-preview-value{max-width:43%;flex:none}
+  .position-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 12px 12px;gap:7px}
+  .position-stats .stat{padding:11px;overflow-wrap:anywhere}
+  .position-head{padding:16px 15px 10px;gap:9px;flex-wrap:wrap}
+  .position-date{flex-basis:100%;text-align:left;padding-left:49px}
+  .position-pnl{padding:6px 15px 16px}
+  .margin-panel{padding:0 14px 14px}
+}
+@media(max-width:360px){.hero.premium-hero{padding:18px 15px}.alloc-labels{font-size:11px;gap:6px}.premium-metric .tile-v{font-size:18px}.pos-preview-label b{font-size:13px}.pos-preview-value b{font-size:13px}}
+
 /* Druckansicht: nur der Steuerreport, hell und ohne Bedienelemente */
 @media print{
   body{background:#fff;color:#111}
@@ -686,8 +820,8 @@ button.act.primary{background:var(--a20);color:var(--accent-ink);border-color:va
     <div class="hmeta" id="meta"></div>
     <div class="hright">
       <div class="themetoggle noprint" id="themeToggle">
-        <button data-t="light">☀ Hell</button>
-        <button data-t="dark">☾ Dunkel</button>
+        <button data-t="light" aria-label="Helles Design" title="Helles Design">☀</button>
+        <button data-t="dark" aria-label="Dunkles Design" title="Dunkles Design">☾</button>
       </div>
     </div>
   </header>
@@ -737,7 +871,10 @@ const plural = (n,a,b) => `${n} ${n===1?a:b}`;
 
 const COL = {par23:"var(--a23)", par20:"var(--a20)", par22:"var(--a22)",
   neutral:"var(--neutral)", unknown:"var(--alert)"};
-const ASSETCOL = ["#5B93F5","#3FBF8F","#E0B44E","#B77BE8","#F0714F","#4FC3D9"];
+const ASSETCOL = ["#8AB8FF","#B5A2F8","#53C7C7","#F5AA47","#E19AD0","#91A8CC"];
+const assetColor = (a,i) => a==="BTC"?"var(--coin-btc)":a==="ETH"?"var(--coin-eth)":a==="USDC"?"var(--coin-usdc)":a==="USDT"?"var(--coin-usdt)":ASSETCOL[i%ASSETCOL.length];
+function assetGlyph(a){return a==="BTC"?"₿":a==="ETH"?"Ξ":a.slice(0,4);}
+
 const B = {
   par23:{n:"Private Veräußerungsgeschäfte",l:"§ 23 EStG",s:"§ 23",
     d:"Krypto-Verkäufe und Tauschvorgänge. Nach einem Jahr Haltedauer steuerfrei."},
@@ -760,7 +897,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-18.2";
+const APP_BUILD="2026-12-18.3";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -796,7 +933,7 @@ function applyTheme(t){
   applyTheme(t);
 })();
 document.querySelectorAll("#themeToggle button").forEach(b=>
-  b.onclick = () => applyTheme(b.dataset.t));
+  b.onclick = () => {applyTheme(b.dataset.t); document.querySelector("#themeToggle button:not(.on)")?.focus({preventScroll:true});});
 
 async function api(p,b){
   // Ersetzt den frueheren fetch()-Aufruf: laeuft komplett im Browser via
@@ -861,10 +998,11 @@ function withPositionEquity(pf, positions, market){
 }
 
 function dash(){
-  if(!STATE.hasData) return `<div class="card"><div class="empty">
-    <h3>Noch keine Daten</h3><p>Lies deine OKX-Exporte ein, oder sieh dir mit
-    Beispieldaten an, wie das Ergebnis aussieht.</p>
-    <button class="act primary" onclick="go('import')">Zum Import</button></div></div>`;
+  if(!STATE.hasData) return `<div class="premium-empty">
+    <div class="hero premium-hero"><div class="hero-l"><div class="portfolio-top">Portfoliowert</div><div class="hero-v">–</div>
+    <div class="hero-vs">Noch keine Buchungen importiert</div></div><div class="hero-r"><div class="alloc"><i style="width:100%;background:var(--line)"></i></div><div class="alloc-labels">Noch keine bewerteten Bestände</div></div></div>
+    <div class="card empty-start"><h3>Noch keine Daten</h3><p>Importiere deine OKX-Exporte oder den Trezor-Bestand. Deine Buchungen bleiben lokal auf diesem Gerät.</p>
+    <button class="act primary" onclick="go('import');window.scrollTo(0,0)">Daten importieren</button></div></div>`;
 
   const adj = withPositionEquity(PF, STATE.positions, MARKET);
   const total = adj.totalEur;
@@ -874,10 +1012,15 @@ function dash(){
 
   const hold = (adj.holdings || []).filter(h => h.eur != null && N(h.eur) > 0);
   const sum = hold.reduce((a,h)=>a+N(h.eur),0) || 1;
-  const bar = hold.map((h,i)=>`<i style="width:${N(h.eur)/sum*100}%;
-    background:${ASSETCOL[i%ASSETCOL.length]}"></i>`).join("");
+  // The compact legend groups small allocations, but the detail list still
+  // shows each individual balance with its original value and percentage.
+  const groups = hold.length>3 ? [...hold.slice(0,2),
+    {asset:"Weitere",eur:hold.slice(2).reduce((a,h)=>a+N(h.eur),0),other:true}] : hold;
+  const groupColor = (h,i)=>h.other?"var(--dim)":assetColor(h.asset,i);
+  const bar = groups.map((h,i)=>`<i style="width:${N(h.eur)/sum*100}%;background:${groupColor(h,i)}"></i>`).join("");
+  const compact = groups.map((h,i)=>`<span class="alloc-chip"><i style="background:${groupColor(h,i)}"></i><b>${esc(h.asset)}</b> ${nf(N(h.eur)/sum*100,1)} %</span>`).join("");
   const legend = hold.map((h,i)=>`<div class="lrow">
-      <span class="swatch" style="background:${ASSETCOL[i%ASSETCOL.length]}"></span>
+      <span class="swatch" style="background:${hold.length>3&&i>=2?"var(--dim)":assetColor(h.asset,i)}"></span>
       <span class="lname">${esc(h.asset)}</span>
       <span class="lval">${eur(h.eur)} · ${nf(N(h.eur)/sum*100,1)} %</span>
     </div>`).join("");
@@ -899,26 +1042,27 @@ function dash(){
   const upnlNative = Object.entries(upnlByCcy)
     .map(([ccy,v]) => `${sgn(v)} ${esc(ccy)}`).join(" · ");
 
-  const hero = `<div class="hero">
+  const portfolioDate = [
+    PF && PF.asOf ? `Bewertet zum ${day(PF.asOf)}` : "",
+    adj.adjustedNote,
+    lastMarketAt ? `Live-Kurs ${lastMarketAt.toLocaleTimeString("de-DE")}` : ""
+  ].filter(Boolean).join(" · ");
+  const hero = `<div class="hero premium-hero">
     <div class="hero-l">
-      <div class="eyebrow">Portfoliowert</div>
+      <div class="portfolio-top"><span>Portfoliowert</span>
+        ${lastMarketAt?`<span class="market-status"><i></i>${(MARKET||[]).some(m=>m&&m.unrealizedPnl!=null)?"Marktkurs":"Kursabruf"}</span>`:""}</div>
       <div class="hero-v">${PF ? eur(total) : "…"}</div>
-      ${res != null ? `<div class="hero-sub">
-        <span class="delta ${res>=0?"up":"down"}">${sgn(res)} €${
-          pct!=null?` · ${sgn(pct)} %`:""}</span>
-        <span class="hero-vs">gegenüber ${eur(dep)} eingezahlt</span></div>` : ""}
-      <div class="lsplit" style="margin-top:10px">${[
-        PF && PF.asOf ? `Bewertet zum ${day(PF.asOf)}` : "",
-        adj.adjustedNote,
-        lastMarketAt ? `Live-Kurs ${lastMarketAt.toLocaleTimeString("de-DE")}` : ""
-      ].filter(Boolean).join(" · ")}</div>
+      ${res != null ? `<div class="delta-line ${res>=0?"up":"down"}"><span aria-hidden="true">${res>=0?"↗":"↘"}</span> ${sgn(res)} €${pct!=null?` <span>· ${sgn(pct)} %</span>`:""}</div>`:""}
+      <div class="hero-vs">${dep!=null?`Gegenüber ${eur(dep)} eingezahlt`:"Einzahlungen werden ermittelt"}</div>
     </div>
     <div class="hero-r">
-      <div class="eyebrow" style="margin-bottom:10px">Aufteilung</div>
-      <div class="alloc">${bar || '<i style="width:100%;background:var(--line)"></i>'}</div>
-      <div class="legend">${legend || '<div class="lrow">keine Bestände</div>'}</div>
+      <div class="alloc" aria-hidden="true">${bar||'<i style="width:100%;background:var(--line)"></i>'}</div>
+      <div class="alloc-labels" aria-label="Vermögensaufteilung">${compact||'<span>Keine bewerteten Bestände</span>'}</div>
+      ${hold.length?`<details class="allocation-detail" id="allocationDetails"><summary>Bestände im Detail</summary><div class="legend">${legend}</div></details>`:""}
+      ${portfolioDate?`<div class="lsplit">${esc(portfolioDate)}</div>`:""}
     </div>
   </div>`;
+
 
   const latestY = (TAXR && TAXR.years && TAXR.years.length)
     ? TAXR.years[TAXR.years.length-1] : null;
@@ -941,27 +1085,21 @@ function dash(){
   const unrealTotal = (adj.unrealizedEur!=null || walletUnreal!==0 || !hasPositions)
     ? (adj.unrealizedEur||0) + walletUnreal : null;
 
-  const tiles = `${PF && PF.blocked ? `<div class="warn"><b>Portfolio-Bewertung unvollständig</b>Fehlende EUR-Kurse: ${esc((PF.missingRates||[]).join(", "))}</div>` : ""}<div class="grid4" style="margin-top:12px">
-    <div class="tile"><div class="tile-k">Eingezahlt</div>
-      <div class="tile-v">${eur(dep)}</div>
-      <div class="tile-s">${plural(STATE.bucketTotals.neutral||0,"Vorgang","Vorgänge")}</div></div>
-    <div class="tile"><div class="tile-k">Ergebnis gesamt</div>
-      <div class="tile-v ${res>=0?"up":"down"}">${res!=null?sgn(res)+" €":"–"}</div>
-      <div class="tile-s">${pct!=null?sgn(pct)+" %":""}</div></div>
-    <div class="tile"><div class="tile-k">Realisiert${latestY?" "+latestY.year:""}</div>
-      <div class="tile-v ${realized>=0?"up":"down"}">${realized!=null?sgn(realized)+" €":"–"}</div>
-      <div class="tile-s">§20-Ergebnis + §23-Veräußerungsgewinn</div></div>
-    <div class="tile"><div class="tile-k">Unrealisiert</div>
-      <div class="tile-v ${(unrealTotal??upnl)>=0?"up":"down"}">${
-        unrealTotal!=null && (adj.unrealizedEur!=null || walletUnreal!==0)
-          ? sgn(unrealTotal)+" €"
-        : upnl!=null ? sgn(upnl)+" "+esc(pos&&pos.settle_ccy||"") : "–"}</div>
+  const warning = PF && PF.blocked ? `<div class="warn dash-warning"><b>Portfolio-Bewertung unvollständig</b>Fehlende EUR-Kurse: ${esc((PF.missingRates||[]).join(", "))}</div>` : "";
+  const tiles = `<div class="premium-metrics">
+    <div class="tile premium-metric"><div class="tile-k">Realisiert${latestY?" "+latestY.year:""}</div>
+      <div class="tile-v ${realized==null?"":realized>=0?"up":"down"}">${realized!=null?sgn(realized)+" €":"–"}</div>
+      <div class="tile-s">§20 + §23</div></div>
+    <div class="tile premium-metric"><div class="tile-k">Unrealisiert</div>
+      <div class="tile-v ${(unrealTotal??upnl)==null?"":(unrealTotal??upnl)>=0?"up":"down"}">${unrealTotal!=null && (adj.unrealizedEur!=null || walletUnreal!==0)
+          ? sgn(unrealTotal)+" €" : upnl!=null ? sgn(upnl)+" "+esc(pos&&pos.settle_ccy||"") : "–"}</div>
       <div class="tile-s">${[
         walletUnreal!==0 ? `Trezor ${sgn(walletUnreal)} €` : "",
         upnlNative ? (adj.unrealizedEur!=null ? upnlNative : "") : "",
         (upnlNative || walletUnreal!==0) ? "bereits in Ergebnis gesamt" : "Kurs fehlt"
       ].filter(Boolean).join(" · ")}</div></div>
   </div>`;
+
 
   // Ergebnis gesamt = Realisiert (alle Jahre) + Unrealisiert + Wechselkurseffekt
   // auf den Rest des Bestands (z.B. freies USDC/USDT, das weder realisiert
@@ -984,8 +1122,19 @@ function dash(){
     : "";
 
   const fees = feesCard();
-  return hero + tiles + fxNote + dashboardReview() + dashboardPositions() +
-    `<div class="dash-lower${fees?" has-fees":""}">${fees?`<section>${fees}</section>`:""}<section>${recentCard()}</section></div>`;
+  const breakdown = `<details class="card premium-breakdown" id="resultDetails">
+    <summary>Ergebnis im Detail</summary>
+    <div class="breakdown-row"><span>Eingezahlt · ${plural(STATE.bucketTotals.neutral||0,"Vorgang","Vorgänge")}</span><b>${eur(dep)}</b></div>
+    <div class="breakdown-row"><span>Ergebnis gesamt</span><b class="${res==null?"":res>=0?"up":"down"}">${res!=null?sgn(res)+" €":"–"}</b></div>
+    <div class="breakdown-row"><span>Realisiert (alle Jahre)</span><b>${realizedAllTime!=null?sgn(realizedAllTime)+" €":"–"}</b></div>
+    ${fxNote}
+    </details>`;
+  return `<div class="premium-dashboard">${warning}
+    <div class="premium-main"><div class="premium-overview">${hero}${tiles}</div>
+      <div class="premium-next">${dashboardPositions()}${dashboardReview()}${breakdown}</div>
+    </div>
+    <div class="dash-lower${fees?" has-fees":""}">${fees?`<section>${fees}</section>`:""}<section>${recentCard()}</section></div></div>`;
+
 }
 
 // Midnight: direkte Zugänge zu Prüfung und offenen Positionen (nur Anzeige).
@@ -1005,13 +1154,12 @@ function dashboardPositions(){
     const base = (p.base||p.instrument||"?").split("-")[0];
     const side = p.side==="long"?"Long":p.side==="short"?"Short":"";
     return `<button class="pos-preview" onclick="go('positions');window.scrollTo(0,0)">
-      <span class="pos-symbol${base==="BTC"?" btc":""}" aria-hidden="true">${esc(base.slice(0,4))}</span>
-      <span class="pos-preview-label"><b>${esc(p.instrument)}</b><small>${side?side+" · ":""}Isolated</small></span>
+      <span class="pos-symbol${base==="BTC"?" btc":base==="ETH"?" eth":""}" aria-hidden="true">${esc(assetGlyph(base))}</span>
+      <span class="pos-preview-label"><b>${esc(p.instrument)}</b><small><span class="side-label ${p.side==="long"?"long":p.side==="short"?"short":""}">${side}</span>${side?" · ":""}Isolated</small></span>
       <span class="pos-preview-value ${value==null?"":value>=0?"up":"down"}"><b>${value==null?"–":sgn(value)+" "+esc(p.settle_ccy||"USDC")}</b><small>${value==null?"Kurs fehlt":"Unrealisiert"}</small></span>
       <span aria-hidden="true" style="color:var(--dim)">›</span></button>`;
   }).join("");
-  return `<div class="sect">Offene Positionen · ${positions.length}</div><div class="card">${rows}
-    <div class="more"><button class="act" onclick="go('positions');window.scrollTo(0,0)">Alle Positionen anzeigen</button></div></div>`;
+  return `<section class="premium-positions"><div class="section-head"><h2>Offene Positionen</h2><button class="text-action" onclick="go('positions');window.scrollTo(0,0)">Alle (${positions.length}) ›</button></div><div class="preview-list">${rows}</div></section>`;
 }
 
 /* --- Gebühren & Funding --------------------------------------------------- */
@@ -1172,9 +1320,6 @@ function posCard(p, mk){
     + st("Mark-Preis", mark?nf(mark)+" USD":"–", mark?"live":"nicht abrufbar")
     + st("Margin", nf(margin)+" "+ccy,
         "inkl. "+nf(p.funding)+" Funding"+(manualAdj!==0?" · "+sgn(manualAdj)+" manuell":""))
-    + st("Unrealisiert", upnl!=null?sgn(upnl)+" "+ccy:"–",
-        upnlPct!=null?sgn(upnlPct)+" % auf Margin":"",
-        upnl==null?"":upnl>=0?"up":"down")
     + st("Effektiver Hebel", effLev!=null?nf(effLev)+"×":"–",
         effLev!=null?"Notional "+nf(notional)+" USD / Equity "+nf(equity)+" "+ccy:
           (mark?"Margin/Equity ≤ 0":"wartet auf Mark-Preis"));
@@ -1215,11 +1360,17 @@ function posCard(p, mk){
     ? `<div class="warn"><b>Marktdaten unvollständig</b>${mk.errors.map(esc).join("<br>")}</div>`:"";
   const picker = (mk&&mk.candidates) ? pickerHtml(p, mk.candidates) : "";
 
-  return `<div class="card"><div class="ch">
-      <div><div class="ct">${esc(p.instrument)}</div>
-        <div class="eyebrow">${p.side==="long"?"Long":"Short"} · Isolated</div></div>
-      <div class="mono" style="font-size:12px;color:var(--dim)">Stand ${day(p.as_of)}</div>
-    </div><div class="stats">${stats}</div>${marginAdjBtn}${liqB}${errs}${picker}</div>`;
+  const base=(p.base||p.instrument||"?").split("-")[0];
+  return `<div class="card premium-position-detail">
+    <div class="position-head"><span class="pos-symbol ${base==="BTC"?"btc":base==="ETH"?"eth":""}" aria-hidden="true">${esc(assetGlyph(base))}</span>
+      <div class="position-name"><div class="ct">${esc(p.instrument)}</div><span class="side-pill ${p.side==="long"?"long":"short"}">${p.side==="long"?"Long":"Short"}</span><span class="position-type">Isolated</span></div>
+      <div class="position-date">Stand ${day(p.as_of)}</div>
+    </div>
+    <div class="position-pnl"><div class="tile-k">Unrealisiertes Ergebnis</div>
+      <div class="position-big ${upnl==null?"":upnl>=0?"up":"down"}">${upnl!=null?sgn(upnl)+" "+esc(ccy):"–"}</div>
+      ${upnlPct!=null?`<span class="position-return ${upnlPct>=0?"up":"down"}">${sgn(upnlPct)} % auf Margin</span>`:""}
+    </div>
+    <div class="stats position-stats">${stats}</div><div class="margin-panel">${marginAdjBtn}</div>${liqB}${errs}${picker}</div>`;
 }
 
 function wireMarginAdjust(){
@@ -2304,10 +2455,14 @@ function render(){
   const p=$("#panel");
 
   if(TAB==="dash"){
+    const opened = ["allocationDetails","resultDetails"].filter(id=>document.getElementById(id)?.open);
+    const oldRecent = $("#recent")?.innerHTML;
     p.innerHTML=dash();
+    opened.forEach(id=>{const el=document.getElementById(id);if(el) el.open=true;});
+    if(oldRecent && $("#recent")) $("#recent").innerHTML=oldRecent;
     // loadRecent() nicht mehr bei jedem 30s-Live-Refresh mitlaufen lassen -
     // reicht, wenn es beim Betreten des Tabs bzw. hoechstens alle 8s passiert.
-    if(STATE.hasData && Date.now()-lastRecentLoadAt > 8000){
+    if(STATE.hasData && (!oldRecent || Date.now()-lastRecentLoadAt > 8000)){
       lastRecentLoadAt = Date.now();
       loadRecent();
     }
