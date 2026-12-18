@@ -144,3 +144,14 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
 - Eigene Seite „Zyklus“ im Menü; Skript wird beim ersten Öffnen nachgeladen (`showCycle()` in index.html), läuft ohne Pyodide.
 - Quellen: Kurs-Historie blockchain.com (Ersatz: OKX-Indexkerzen), On-Chain BGeometrics Free-Plan (15 Abrufe/Tag → 20 h Cache in localStorage, `kt-zyk-*`), Fear & Greed alternative.me, Funding/OI/Long-Short OKX.
 - Score je Indikator 0 (Boden-Schwelle) … 100 (Top-Schwelle), Gesamtscore = Mittelwert. Schwellen stehen direkt in `build()`.
+
+## Korrekturen 18.12.2026 (Build 2026-12-18.1)
+
+- Freigrenzen § 23 und § 22: Gleichheit ist steuerpflichtig; Verlustvortrag aus Jahren ohne Buchungen berücksichtigen.
+- Einstellbarer verfügbarer Sparer-Pauschbetrag pro Jahr (Standard: 801 EUR bis 2022, 1.000 EUR ab 2023).
+- Futures: gewichteter Einstand bei Aufstockung, unverändert bei Teilschließung, neue Basis bei Richtungswechsel. Rohzeilen auch ohne PnL/Gebühr in neuer SQLite-Tabelle; vollständige Schließungen leeren die Positionsliste. Bestehende DB wird automatisch erweitert. Alte Trading-History-Dateien erneut importieren, um historische Zeilen ohne Ledgerbewegung zu ergänzen.
+- Fehlende FIFO-Bestände/Kurse und offene Zuordnungen sperren den Steuerexport; Nachweise mit unvollständigen Daten werden gekennzeichnet.
+- Transfergebühren in FIFO, historische Ein-/Auszahlungskurse, deutsche Stichtagsgrenzen, steuerfreie Gewinne im Herkunftsnachweis und Schutz vor fehlerhaftem Bestands-Wiederimport.
+- Bitcoin-Zyklus: 30-Tage-Vergleich mit gleicher Indikatorauswahl, Wochen-RSI ohne rückwirkende Nutzung zukünftiger Wochenschlüsse; historische Scores bleiben nur bedingt vergleichbar.
+- Regressionstests: `python3 tests/test_regressions.py` zusätzlich zu `python3 tests/test_backend.py` (synthetische Daten, kein Netz; PDF-Tests mit lokal installiertem ReportLab).
+- Keine persönlichen Daten im Repository. Vor Updates/Reimport die .db sichern. Weitere fachliche Einschränkungen: Verlustrücktrag, andere Einkünfte außerhalb des Trackers, Earn/Staking-Sachverhalte weiterhin separat prüfen.

@@ -33,6 +33,28 @@ HALTEFRIST_TAGE = 365   # nur noch als grobe Anzeigegroesse; massgeblich ist hal
 BASE = "EUR"
 
 
+def sparerpauschbetrag(conn, year):
+    row = conn.execute("SELECT value FROM app_state WHERE key=?",
+                       (f"sparerpauschbetrag:{year}",)).fetchone()
+    default = SPARERPAUSCHBETRAG if year >= 2023 else Decimal(801)
+    return L.D(json.loads(row["value"])) if row else default
+
+
+def set_sparerpauschbetrag(conn, year, amount):
+    key = f"sparerpauschbetrag:{year}"
+    if amount is None:
+        conn.execute("DELETE FROM app_state WHERE key=?", (key,))
+    else:
+        amount = L.D(amount)
+        maximum = Decimal(2000 if year >= 2023 else 1602)
+        if not amount.is_finite() or not 0 <= amount <= maximum:
+            raise ValueError(f"Verfügbarer Sparer-Pauschbetrag: 0 bis {maximum} EUR.")
+        conn.execute("""INSERT INTO app_state(key,value,updated_at) VALUES (?,?,?)
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at""",
+                     (key, json.dumps(L.dstr(amount)), L.now_utc()))
+    conn.commit()
+
+
 def freigrenze_23(year):
     if year >= 2024:
         return Decimal(1000)
@@ -79,7 +101,7 @@ def apply_freigrenze(gain, carry_in, freigrenze):
     Fruehere Version hat erst den Vortrag abgezogen und dann die Freigrenze
     geprueft: 1.500 Gewinn / 800 Vortrag ergab 0 statt 700 steuerpflichtig,
     und unter der Freigrenze wurde der Vortrag unnoetig verbraucht."""
-    exceeded = gain > freigrenze
+    exceeded = gain >= freigrenze
     used = min(carry_in, gain) if exceeded else Decimal(0)
     return {
         "exceeded": exceeded,
@@ -140,6 +162,17 @@ def year_of(ts):
     return int(de_day(ts)[:4])
 
 
+def utc_cutoff(until):
+    """Exklusive UTC-Grenze fuer das Ende eines deutschen Kalendertags."""
+    d = datetime.fromisoformat(until) + timedelta(days=1)
+    utc = d.replace(tzinfo=timezone.utc)
+    # Um Mitternacht ist die Sommerzeit eindeutig, auch an Umstellungstagen.
+    candidate = utc - timedelta(hours=1)
+    if to_berlin(candidate.isoformat()).replace(tzinfo=None) != d:
+        candidate = utc - timedelta(hours=2)
+    return candidate.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def day_of(ts):
     return ts[:10]
 
@@ -181,14 +214,15 @@ def store_rate(conn, asset, day, price, source):
         (asset, day, L.dstr(price), source, L.now_utc()))
 
 
-def rates_from_own_trades(conn):
+def rates_from_own_trades(conn, until=None):
     """Notloesung ohne Netz: Die eigenen Umtauschvorgaenge enthalten echte
     EUR-Kurse. Das deckt nur die Tage ab, an denen getauscht wurde - besser
     als nichts, aber ausdruecklich als solches gekennzeichnet."""
     found = {}
     rows = conn.execute(
         """SELECT t.id, t.ts_utc FROM transactions t
-           WHERE t.tx_type = 'trade_spot' ORDER BY t.ts_utc""").fetchall()
+           WHERE t.tx_type = 'trade_spot' AND t.ts_utc < ? ORDER BY t.ts_utc""",
+        (utc_cutoff(until) if until else '9999',)).fetchall()
     for r in rows:
         entries = conn.execute(
             "SELECT asset, amount FROM entries WHERE transaction_id = ? "
@@ -217,14 +251,14 @@ def _today_utc():
     return datetime.now(timezone.utc).date().isoformat()
 
 
-async def build_rate_lookup(conn, assets, days, fetcher=None, pairs=None):
+async def build_rate_lookup(conn, assets, days, fetcher=None, pairs=None, until=None, allow_nearest=True):
     """Baut eine Kurstabelle. fetcher(asset, day) darf None liefern.
 
     pairs: optional Liste von (asset, day). Dann werden genau diese Paare
     bewertet statt aller Kombinationen aus assets x days - spart bei
     Altbestaenden mit vielen Kaufterminen dutzende unnoetige Abrufe."""
     import time
-    own = rates_from_own_trades(conn)
+    own = rates_from_own_trades(conn, until)
     table, missing, sources = {}, set(), {}
     today = _today_utc()
 
@@ -341,7 +375,7 @@ async def build_rate_lookup(conn, assets, days, fetcher=None, pairs=None):
 
         # Naechstgelegener eigener Umtauschkurs
         cand = own.get(asset) or {}
-        if cand:
+        if cand and allow_nearest:
             near = min(cand, key=lambda d: abs(
                 (datetime.fromisoformat(d) - datetime.fromisoformat(day)).days))
             table[key] = cand[near]
@@ -366,7 +400,7 @@ WALLET_NAME = {"wallet": "Trezor"}
 
 
 def wallet_of(account):
-    """Wallet im Sinne der Verbrauchsfolge (BMF 6.3.2025, Rz. 61): alle
+    """Wallet im Sinne der Verbrauchsfolge (BMF 6.3.2025, Rz. 61–62): alle
     OKX-Unterkonten (Funding/Trading/Earn) zusammen sind EINE Wallet - es ist
     ein Kundenkonto bei einer Boerse -, die Trezor ist die zweite."""
     return WALLET_NAME.get(account or "", "OKX")
@@ -428,7 +462,7 @@ def build_lots(conn, table, until=None):
     als privates Veraeusserungsgeschaeft nach §23 EStG, zusaetzlich zum
     eigentlichen §20-Ergebnis der Position.
 
-    Verbrauchsfolge je Wallet (BMF 6.3.2025, Rz. 61): OKX und Trezor haben
+    Verbrauchsfolge je Wallet (BMF 6.3.2025, Rz. 61–62): OKX und Trezor haben
     getrennte Schlangen. Eine Umbuchung zwischen ihnen nimmt die Lots (FIFO)
     aus der Quell-Wallet und legt sie mit Kaufdatum und Kosten in der
     Ziel-Wallet ab. Frueher lief FIFO ueber alle Konten gemeinsam.
@@ -439,13 +473,13 @@ def build_lots(conn, table, until=None):
     disposals = []
     warnings = []
 
-    # until (YYYY-MM-DD): nur Buchungen bis Ende dieses Tages (UTC) - fuer
+    # until (YYYY-MM-DD): nur Buchungen bis Ende dieses Tages (deutsche Zeit) - fuer
     # Bestandsberichte zum Stichtag (z. B. 31.12.).
     rows = conn.execute(
         """SELECT t.id, t.ts_utc, t.tx_type, t.tax_bucket, t.note, t.account
-           FROM transactions t WHERE t.ts_utc <= ?
+           FROM transactions t WHERE t.ts_utc < ?
            ORDER BY t.ts_utc, t.id""",
-        ((until + "T23:59:59Z") if until else "9999",)).fetchall()
+        (utc_cutoff(until) if until else "9999",)).fetchall()
     by_id = {t["id"]: t for t in rows}
     xfer = _wallet_transfers(conn)
     done = set()
@@ -462,12 +496,8 @@ def build_lots(conn, table, until=None):
             continue
         wallet = wallet_of(t["account"])
 
-        if t["tx_type"] == "transfer":
-            partner = by_id.get(xfer.get(t["id"]))
-            # Umbuchung innerhalb einer Wallet (OKX Funding <-> Trading):
-            # kein Steuerereignis, die Schlange bleibt unveraendert.
-            if partner is None or wallet_of(partner["account"]) == wallet:
-                continue
+        partner = by_id.get(xfer.get(t["id"]))
+        if t["tx_type"] == "transfer" and partner is not None and wallet_of(partner["account"]) != wallet:
             done.add(partner["id"])
             day = day_of(t["ts_utc"])
             lday = de_day(t["ts_utc"])
@@ -507,17 +537,18 @@ def build_lots(conn, table, until=None):
                     _insert_lot(tq, moved)
                     need -= take
                 if need > 0:
-                    eur = to_eur(table, asset, day, need)
+                    eur = None
                     warnings.append(
                         f"Umbuchung {src} → {dst} am {day_de(lday)}: {need} {asset} ohne "
-                        f"Bestand in {src} – mit Tageskurs als Zugang in {dst} erfasst.")
+                        f"Bestand in {src} – Anschaffungskosten ungeklärt.")
                     _insert_lot(tq, {"qty": need, "cost_eur": eur, "day": lday,
                                      "ts": t["ts_utc"], "note": t["note"],
                                      "account": "wallet" if dst == "Trezor" else "funding",
                                      "wallet": dst})
-            continue
 
         entries = ents(t["id"])
+        if t["tx_type"] == "transfer":
+            entries = [e for e in entries if e["kind"] != "principal"]
         day = day_of(t["ts_utc"])        # Kurs-Tag (UTC)
         lday = de_day(t["ts_utc"])       # Rechtstag (deutsche Zeit)
         actual = _trade_eur(t, entries)
@@ -594,7 +625,7 @@ def build_lots(conn, table, until=None):
                     held = (datetime.fromisoformat(lday)
                             - datetime.fromisoformat(lot["day"])).days
 
-                    if is_withdrawal:
+                    if is_withdrawal and e["kind"] == "principal":
                         transferred_out.append({
                             "asset": asset, "qty": take,
                             "acquired": lot["day"], "date": lday})
@@ -622,7 +653,7 @@ def build_lots(conn, table, until=None):
                     if lot["qty"] <= 0:
                         q.popleft()
 
-                if need > 0 and not is_withdrawal:
+                if need > 0:
                     other = sum((l["qty"] for (w, a), qq in lots.items()
                                  if a == asset and w != wallet for l in qq), Decimal(0))
                     warnings.append(
@@ -670,12 +701,13 @@ def day_de(d):
 
 # --- Toepfe 20 und 22 ------------------------------------------------------
 
-def flat_bucket(conn, bucket, table):
+def flat_bucket(conn, bucket, table, until=None):
     """Summiert einen Topf, in dem nicht nach Lots gerechnet wird."""
     rows = conn.execute(
         """SELECT t.ts_utc, t.tx_type, e.asset, e.amount, e.kind
            FROM transactions t JOIN entries e ON e.transaction_id = t.id
-           WHERE t.tax_bucket = ? ORDER BY t.ts_utc""", (bucket,)).fetchall()
+           WHERE t.tax_bucket = ? AND t.ts_utc < ? ORDER BY t.ts_utc""",
+        (bucket, utc_cutoff(until) if until else "9999")).fetchall()
 
     by_year = {}
     missing = 0
@@ -733,13 +765,14 @@ def set_loss_carryforward(conn, year, bucket, amount, note=""):
 
 # --- Buchungsliste je Topf (fuer Report: Deckblatt + gruppierte Liste) ------
 
-def bucket_rows(conn, bucket, year, table):
+def bucket_rows(conn, bucket, year, table, until=None):
     """Einzelne Buchungen eines Topfes in einem Jahr, aufbereitet fuer die
     Detailliste im Report - nicht nur die Summe wie flat_bucket()."""
     rows = conn.execute(
         """SELECT t.id, t.ts_utc, t.tx_type, t.note FROM transactions t
-           WHERE t.tax_bucket = ? AND substr(t.ts_utc,1,4) IN (?, ?)
-           ORDER BY t.ts_utc""", (bucket, str(year), str(year - 1))).fetchall()
+           WHERE t.tax_bucket = ? AND substr(t.ts_utc,1,4) IN (?, ?) AND t.ts_utc < ?
+           ORDER BY t.ts_utc""", (bucket, str(year), str(year - 1),
+                                  utc_cutoff(until) if until else "9999")).fetchall()
     rows = [t for t in rows if year_of(t["ts_utc"]) == year]
 
     out = []
@@ -822,24 +855,25 @@ BUCKET_LABELS = {
 }
 
 
-async def build_report(conn, fetcher=None):
+async def build_report(conn, fetcher=None, until=None):
     # Nur die Paare bewerten, die wirklich vorkommen - und nur dort, wo kein
     # fester Einstandswert (entries.eur_value) vorliegt. Bei einem Altbestand
     # mit Dutzenden Kaufterminen waeren sonst Hunderte Kursabrufe faellig.
     pairs = [(r[0], r[1]) for r in conn.execute(
         """SELECT DISTINCT e.asset, substr(t.ts_utc,1,10)
            FROM entries e JOIN transactions t ON t.id = e.transaction_id
-           WHERE e.eur_value IS NULL OR e.amount < 0""")]
+           WHERE (e.eur_value IS NULL OR CAST(e.amount AS REAL) < 0)
+             AND t.ts_utc < ?""", (utc_cutoff(until) if until else "9999",))]
     table, missing_rates, sources = await build_rate_lookup(
-        conn, [], [], fetcher, pairs=pairs)
+        conn, [], [], fetcher, pairs=pairs, until=until, allow_nearest=False)
 
-    disposals, open_lots, warn, notes = build_lots(conn, table)
+    disposals, open_lots, warn, notes = build_lots(conn, table, until=until)
 
     # Offene Lots mit aktuellem Wert: zeigt je Kauf, was er heute wert ist.
-    today = _today_utc()
+    today = until or _today_utc()
     now_table, now_missing, now_sources = await build_rate_lookup(
         conn, [], [], fetcher,
-        pairs=[(l["asset"], today) for l in open_lots])
+        pairs=[(l["asset"], today) for l in open_lots], until=until)
     for lot in open_lots:
         rate = now_table.get((lot["asset"], today))
         lot["rate_now"] = rate
@@ -848,14 +882,16 @@ async def build_report(conn, fetcher=None):
             lot["value_eur"] - lot["cost_eur"]
             if lot["value_eur"] is not None and lot["cost_eur"] is not None
             else None)
-    p20, m20 = flat_bucket(conn, "par20", table)
-    p22, m22 = flat_bucket(conn, "par22", table)
+    p20, m20 = flat_bucket(conn, "par20", table, until)
+    p22, m22 = flat_bucket(conn, "par22", table, until)
     carry = get_loss_carryforward(conn)
 
     years = sorted({d["year"] for d in disposals}
                    | {y["year"] for y in p20} | {y["year"] for y in p22}
                    | {year_of(r[0]) for r in conn.execute(
-                       "SELECT ts_utc FROM transactions")})
+                       "SELECT ts_utc FROM transactions WHERE ts_utc < ?",
+                       (utc_cutoff(until) if until else "9999",))}
+                   | {y for y, _ in carry if not until or y <= int(until[:4])})
 
     out_years = []
     auto_carry = {"par23": Decimal(0), "par20": Decimal(0), "par22": Decimal(0)}
@@ -869,9 +905,9 @@ async def build_report(conn, fetcher=None):
         e22 = next((x for x in p22 if x["year"] == y), None)
         sum22 = e22["eur"] if e22 else Decimal(0)
         r20 = e20["eur"] if e20 else Decimal(0)
-        rows20 = bucket_rows(conn, "par20", y, table)
-        rows22 = bucket_rows(conn, "par22", y, table)
-        all_by_bucket = {b: bucket_rows(conn, b, y, table) for b in ALL_BUCKETS}
+        rows20 = bucket_rows(conn, "par20", y, table, until)
+        rows22 = bucket_rows(conn, "par22", y, table, until)
+        all_by_bucket = {b: bucket_rows(conn, b, y, table, until) for b in ALL_BUCKETS}
 
         # Verlustvortrag: automatisch aus dem Vorjahr fortgeschrieben (Rest-
         # vortrag + Verlust des Vorjahres). Ein von Hand eingetragener Wert
@@ -893,7 +929,8 @@ async def build_report(conn, fetcher=None):
         # hier ist "erst Verlustvortrag, dann Pauschbetrag" richtig.
         used20 = min(c20, r20) if r20 > 0 else Decimal(0)
         r20_after = r20 - used20
-        r20_taxable = (max(r20_after - SPARERPAUSCHBETRAG, Decimal(0))
+        pausch = sparerpauschbetrag(conn, y)
+        r20_taxable = (max(r20_after - pausch, Decimal(0))
                       if r20 >= 0 else r20_after)
 
         # Vortrag fuers Folgejahr: unverbrauchter Rest plus Verlust dieses Jahres.
@@ -932,8 +969,8 @@ async def build_report(conn, fetcher=None):
                 "resultAfterCarry": r20_after,
                 "carryUsed": used20,
                 "carryRemaining": c20 - used20,
-                "sparerpauschbetrag": SPARERPAUSCHBETRAG,
-                "exceeded": r20 >= 0 and r20_after > SPARERPAUSCHBETRAG,
+                "sparerpauschbetrag": pausch,
+                "exceeded": r20 >= 0 and r20_after > pausch,
                 "taxable": r20_taxable,
                 "native": e20["native"] if e20 else {},
                 "byKind": e20["by_kind"] if e20 else {},
@@ -965,7 +1002,8 @@ async def build_report(conn, fetcher=None):
         })
 
     unknown = conn.execute(
-        "SELECT COUNT(*) FROM transactions WHERE tax_bucket = 'unknown'").fetchone()[0]
+        "SELECT COUNT(*) FROM transactions WHERE tax_bucket = 'unknown' AND ts_utc < ?",
+        (utc_cutoff(until) if until else "9999",)).fetchone()[0]
 
     return dec2str({
         "years": out_years,
@@ -977,7 +1015,7 @@ async def build_report(conn, fetcher=None):
         "missingRatesCount": len(missing_rates),
         "rateSources": {**sources, **now_sources},
         "unknownCount": unknown,
-        "blocked": unknown > 0 or bool(missing_rates),
+        "blocked": unknown > 0 or bool(missing_rates) or bool(warn),
         "generatedAt": L.now_utc(),
     })
 
@@ -1034,7 +1072,7 @@ def methodology():
     Rueckfrage des Finanzamts (BMF 6.3.2025: Verwendungsreihenfolge,
     Kurse und Zeitpunkte muessen nachvollziehbar sein)."""
     return [
-        "Verwendungsreihenfolge: FIFO je Kryptowert und je Wallet (BMF 6.3.2025, Rz. 61). "
+        "Verwendungsreihenfolge: FIFO je Kryptowert und je Wallet (BMF 6.3.2025, Rz. 61–62). "
         "Wallets: OKX (Funding-, Trading- und Earn-Konto zusammen) und Trezor. Bei einer "
         "Umbuchung zwischen den Wallets wandern die Lots mit Anschaffungsdatum und "
         "Anschaffungskosten in die Ziel-Wallet.",
@@ -1158,7 +1196,13 @@ async def portfolio(conn, positions=None, fetcher=None):
     balances = L.balances(conn)
     wallet_bal = L.balances(conn, account="wallet")
     assets = list(balances)
-    table, missing, sources = await build_rate_lookup(conn, assets, [today], fetcher)
+    pairs = [(a, today) for a in assets] + [
+        (r[0], r[1]) for r in conn.execute(
+            """SELECT DISTINCT e.asset, substr(t.ts_utc,1,10)
+               FROM entries e JOIN transactions t ON t.id = e.transaction_id
+               WHERE t.tx_type IN ('deposit','withdrawal') AND e.kind = 'principal'
+               AND e.eur_value IS NULL""")]
+    table, missing, sources = await build_rate_lookup(conn, [], [], fetcher, pairs=pairs)
 
     # In Margin gebunden vs. frei verfuegbar
     in_margin = {}
@@ -1200,7 +1244,7 @@ async def portfolio(conn, positions=None, fetcher=None):
     for r in conn.execute(
             """SELECT e.asset, e.amount, e.eur_value, t.ts_utc FROM transactions t
                JOIN entries e ON e.transaction_id = t.id
-               WHERE t.tx_type = 'deposit'"""):
+               WHERE t.tx_type = 'deposit' AND e.kind = 'principal'"""):
         if r["eur_value"] not in (None, ""):
             deposits += L.D(r["eur_value"])
             continue
@@ -1212,7 +1256,7 @@ async def portfolio(conn, positions=None, fetcher=None):
     for r in conn.execute(
             """SELECT e.asset, e.amount, t.ts_utc FROM transactions t
                JOIN entries e ON e.transaction_id = t.id
-               WHERE t.tx_type = 'withdrawal'"""):
+               WHERE t.tx_type = 'withdrawal' AND e.kind = 'principal'"""):
         v = to_eur(table, r["asset"], day_of(r["ts_utc"]), L.D(r["amount"]))
         if v is not None:
             withdrawn += v
@@ -1231,6 +1275,7 @@ async def portfolio(conn, positions=None, fetcher=None):
         } if wallet_bal else None,
         "rateSources": sources,
         "missingRates": missing[:8],
+        "blocked": bool(missing),
         "asOf": today,
     })
 

@@ -28,12 +28,12 @@ PLACE = {"funding": "OKX", "trading": "OKX", "earn": "OKX", "wallet": "Trezor"}
 
 
 def _balances_until(conn, until):
-    """{(ort, asset): menge} fuer alle Buchungen bis Tagesende (UTC)."""
+    """{(ort, asset): menge} fuer alle Buchungen bis Tagesende (deutsche Zeit)."""
     out = {}
     for r in conn.execute(
             """SELECT t.account, e.asset, e.amount FROM entries e
                JOIN transactions t ON t.id = e.transaction_id
-               WHERE t.ts_utc <= ?""", (until + "T23:59:59Z",)):
+               WHERE t.ts_utc < ?""", (TAX.utc_cutoff(until),)):
         key = (PLACE.get(r["account"], r["account"]), r["asset"])
         out[key] = out.get(key, D0) + L.D(r["amount"])
     return {k: v for k, v in out.items() if abs(v) > Decimal("0.00000001")}
@@ -48,16 +48,19 @@ async def holdings_at(conn, until, fetcher=None):
         (r[0], r[1]) for r in conn.execute(
             """SELECT DISTINCT e.asset, substr(t.ts_utc, 1, 10) FROM entries e
                JOIN transactions t ON t.id = e.transaction_id
-               WHERE e.asset != 'EUR' AND t.ts_utc <= ?""", (until + "T23:59:59Z",))]
+               WHERE e.asset != 'EUR' AND t.ts_utc < ? AND (e.eur_value IS NULL OR CAST(e.amount AS REAL) < 0)""", (TAX.utc_cutoff(until),))]
     table, missing, _ = await TAX.build_rate_lookup(conn, set(), set(),
-                                                    fetcher=fetcher, pairs=pairs)
-    missing = [m for m in missing if m.endswith(until[8:10] + "." + until[5:7] + "." + until[:4])
-               or until in m]
-    _, open_lots, _, _ = TAX.build_lots(conn, table, until=until)
+                                                    fetcher=fetcher, pairs=pairs, until=until, allow_nearest=False)
+    _, open_lots, warnings, _ = TAX.build_lots(conn, table, until=until)
     cost = {}
+    unknown_cost = set()
     for lot in open_lots:
         if lot["cost_eur"] is not None:
             cost[lot["asset"]] = cost.get(lot["asset"], D0) + lot["cost_eur"]
+        else:
+            unknown_cost.add(lot["asset"])
+    for asset in unknown_cost:
+        cost[asset] = None
 
     rows, total_value, total_cost = [], D0, D0
     for (place, asset), qty in sorted(bal.items(), key=lambda kv: (kv[0][1], kv[0][0])):
@@ -84,21 +87,22 @@ async def holdings_at(conn, until, fetcher=None):
     return TAX.dec2str({
         "date": until, "rows": rows, "assets": list(per_asset.values()),
         "totalValue": total_value, "totalCostCrypto": total_cost,
-        "openLots": lots_at, "missingRates": missing,
+        "openLots": lots_at, "missingRates": missing, "warnings": warnings,
+        "blocked": bool(warnings or missing),
         "generatedAt": L.now_utc(),
     })
 
 
 async def origin_report(conn, fetcher=None, until=None):
-    until = until or datetime.now(timezone.utc).date().isoformat()
+    until = until or TAX.de_day(L.now_utc())
 
     def flows(kind_sql, args=()):
         return [dict(r) for r in conn.execute(
             f"""SELECT t.id, t.ts_utc, t.tx_type, t.account, t.source, t.note,
                        e.asset, e.amount, e.eur_value
                 FROM transactions t JOIN entries e ON e.transaction_id = t.id
-                WHERE {kind_sql} AND t.ts_utc <= ?
-                ORDER BY t.ts_utc""", (*args, until + "T23:59:59Z"))]
+                WHERE {kind_sql} AND t.ts_utc < ?
+                ORDER BY t.ts_utc""", (*args, TAX.utc_cutoff(until)))]
 
     eur_in = flows("t.tx_type = 'deposit' AND e.asset = 'EUR' AND CAST(e.amount AS REAL) > 0 "
                    "AND t.source != 'wallet_csv'")
@@ -113,15 +117,12 @@ async def origin_report(conn, fetcher=None, until=None):
                        "AND CAST(e.amount AS REAL) < 0")
     wallet_lots = flows("t.source = 'wallet_csv' AND CAST(e.amount AS REAL) > 0")
 
-    rep = await TAX.build_report(conn, fetcher=fetcher)
+    rep = await TAX.build_report(conn, fetcher=fetcher, until=until)
     years = []
     for y in rep["years"]:
         p23 = y["par23"]
-        all23 = sum((L.D(d["gain_eur"]) for d in p23.get("disposals", [])
-                     if d.get("gain_eur") not in (None, "")), D0)
-        free23 = sum((L.D(d["gain_eur"]) for d in p23.get("disposalsTaxFree", [])
-                      if d.get("gain_eur") not in (None, "")), D0) \
-            if "disposalsTaxFree" in p23 else None
+        free23 = sum((L.D(d["gain_eur"]) for d in p23.get("disposals", [])
+                      if not d["taxable"] and d.get("gain_eur") not in (None, "")), D0)
         years.append({
             "year": y["year"],
             "par23": L.D(p23["gain"]),
@@ -147,7 +148,7 @@ async def origin_report(conn, fetcher=None, until=None):
         positions = json.loads(row["value"]) if row else []
     except Exception:
         positions = []
-    if positions and until >= datetime.now(timezone.utc).date().isoformat():
+    if positions and until == TAX.de_day(L.now_utc()):
         bases = {(p.get("instrument") or "").split("-")[0] for p in positions}
         tbl, _, _ = await TAX.build_rate_lookup(
             conn, set(), set(), fetcher=fetcher,
@@ -156,7 +157,7 @@ async def origin_report(conn, fetcher=None, until=None):
         for p in positions:
             base = (p.get("instrument") or "").split("-")[0]
             px = TAX.to_eur(tbl, base, until, Decimal(1))
-            if not (px and usdc and p.get("size") and p.get("avg_entry")):
+            if not (px and usdc and p.get("size") and L.D(p.get("avg_entry") or 0) > 0):
                 continue
             mark_usd = px / usdc
             upnl = L.D(p["size"]) * (mark_usd - L.D(p["avg_entry"]))
@@ -180,6 +181,9 @@ async def origin_report(conn, fetcher=None, until=None):
         "sumIn": sum_in, "sumOut": sum_out, "sumWallet": sum_wallet,
         "years": years, "realized": realized,
         "holdings": hold, "valueNow": value_now,
+        "blocked": bool(rep["blocked"] or hold["blocked"]),
+        "warnings": list(dict.fromkeys(rep["warnings"] + hold["warnings"])),
+        "missingRates": list(dict.fromkeys(rep["missingRates"] + hold["missingRates"])),
         "openPositions": upnl_rows, "openPositionsEur": upnl_eur,
         "resultTotal": result_total,
         "unrealizedAndOther": result_total - realized,

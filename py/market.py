@@ -419,12 +419,15 @@ async def snapshot(position, inst_id=None, inst_type=None):
     if mark:
         notional = size * mark
         direction = D(1) if side == "long" else D(-1)
-        upnl = (mark - avg) * size * direction
         out["notional"] = str(notional)
-        out["unrealizedPnl"] = str(upnl)
-        out["equity"] = str(margin + upnl)
-        if margin:
-            out["returnOnMargin"] = str(upnl / margin * 100)
+        if avg > 0:
+            upnl = (mark - avg) * size * direction
+            out["unrealizedPnl"] = str(upnl)
+            out["equity"] = str(margin + upnl)
+            if margin:
+                out["returnOnMargin"] = str(upnl / margin * 100)
+        else:
+            out["errors"].append("Einstandskurs fehlt – PnL und Liquidationspreis nicht berechenbar.")
 
     # Wartungsmarge und Liquidation
     mmr, tier = None, None
@@ -437,7 +440,9 @@ async def snapshot(position, inst_id=None, inst_type=None):
         except MarketError as exc:
             out["errors"].append(f"Wartungsmarge: {exc}")
 
-    if mmr is not None:
+    if avg <= 0:
+        pass
+    elif mmr is not None:
         liq = liquidation_price(size, avg, margin, mmr, side=side)
         out["liquidationPrice"] = str(liq)
         out["liquidationBasis"] = (

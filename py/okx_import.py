@@ -251,6 +251,12 @@ def import_trading(conn, rows, meta, source, notes=None):
 
         ts = to_utc(r["Time"], off)
         ext = f"trade-{r['id']}"
+        if trade_type == "Futures":
+            # Auch Trades ohne PnL/Gebühr sind für die Positionsgröße relevant.
+            conn.execute("""INSERT INTO futures_rows (source, external_id, ts_utc, raw)
+                VALUES (?, ?, ?, ?) ON CONFLICT(source, external_id) DO UPDATE SET
+                ts_utc=excluded.ts_utc, raw=excluded.raw""",
+                (source, ext, ts, json.dumps(r, ensure_ascii=False)))
         entries = []
 
         if r["id"] in foreign:
@@ -406,19 +412,33 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
 
     out = []
     for inst, fut in by_inst.items():
+        # Einheitliche Reihenfolge auch bei mehreren Trades in derselben Sekunde.
+        def order(r):
+            ident = str(r.get("id") or "")
+            return (r["Time"], int(ident) if ident.isdigit() else 0, ident)
+        fut = sorted(fut, key=order)
         opens = [r for r in fut
                  if (r.get("Action") or "").strip() in ("Buy", "Sell")]
-        if not opens:
-            continue
-
-        from_csv = _parse_trading_unit(opens[0].get("Trading Unit"))
+        from_csv = next((v for r in fut
+                         if (v := _parse_trading_unit(r.get("Trading Unit"))) is not None), None)
         inst_ct_val = from_csv if from_csv is not None else ct_val_map.get(inst, ct_val)
-        contracts = notional = margin = Decimal(0)
+        contracts = avg_entry = margin = Decimal(0)
         for r in opens:
             side = Decimal(1) if r["Action"].strip() == "Buy" else Decimal(-1)
-            c = L.D(r["Amount"])
-            notional += c * inst_ct_val * L.D(r["Filled Price"])
-            contracts += c * side
+            delta = side * abs(L.D(r["Amount"]))
+            if not delta:
+                continue
+            price = L.D(r["Filled Price"])
+            new = contracts + delta
+            if not contracts or contracts * delta > 0:
+                avg_entry = (abs(contracts) * avg_entry + abs(delta) * price) / abs(new)
+            elif new == 0:
+                avg_entry = Decimal(0)
+            elif new * contracts < 0:
+                # Richtungswechsel: nur der überstehende Trade eröffnet die neue Position.
+                avg_entry = price
+            # Reine Teilschließung verändert den Einstand der Restposition nicht.
+            contracts = new
             margin += L.D(r["Position Change"])
 
         # Plausibilisierung gegen OKX: Jede Funding-Zeile nennt in "Amount"
@@ -427,18 +447,28 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
         # Position seit Juli), fehlen Kaeufe und die Summe der Orders ist zu
         # klein. Massgeblich ist dann: letzte Funding-Zeile + Orders danach.
         partial = False
-        trade_contracts = contracts
         fund_rows = [r for r in fut if "Funding fee" in (r.get("Action") or "")]
         if fund_rows:
-            last_f = max(fund_rows, key=lambda r: (r["Time"], r.get("id", "")))
-            sign = Decimal(-1) if contracts < 0 else Decimal(1)
+            last_f = max(fund_rows, key=order)
+            # Vorzeichen aus den bekannten Orders vor der Funding-Zeile,
+            # sonst ggf. explizite Positionsrichtung (bei Teilhistorie nur Näherung).
+            before = sum(((Decimal(1) if r["Action"].strip() == "Buy" else Decimal(-1))
+                          * abs(L.D(r["Amount"])) for r in opens if order(r) <= order(last_f)), Decimal(0))
+            direction = str(last_f.get("Direction") or last_f.get("Position Side") or "").lower()
+            sign = Decimal(-1) if direction == "short" or (direction != "long" and before < 0) else Decimal(1)
             after = sum(((Decimal(1) if r["Action"].strip() == "Buy" else Decimal(-1))
-                         * L.D(r["Amount"]) for r in opens if r["Time"] > last_f["Time"]),
+                         * abs(L.D(r["Amount"])) for r in opens if order(r) > order(last_f)),
                         Decimal(0))
             okx_contracts = sign * abs(L.D(last_f["Amount"])) + after
             if okx_contracts != contracts:
                 partial = True
                 contracts = okx_contracts
+                # Keine belastbare Einstandsbasis bei unvollständiger Historie:
+                # vorhandene Durchschnittsschätzung bleibt ausdrücklich markiert.
+                if not avg_entry and opens:
+                    avg_entry = L.D(opens[-1]["Filled Price"])
+        if not opens:
+            partial = True
 
         if contracts == 0:
             continue  # glattgestellt, keine offene Position mehr
@@ -447,7 +477,7 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
                        if "Funding fee" in r["Action"]), Decimal(0))
         fees = sum((L.D(r["Fee"]) for r in fut), Decimal(0))
         size = contracts * inst_ct_val
-        latest = max(fut, key=lambda r: r["Time"])
+        latest = max(fut, key=order)
         if partial and (latest.get("Position Balance") or "").strip():
             # Positionsmarge laut OKX statt der aus unvollstaendigen Orders
             # aufsummierten Marge.
@@ -464,8 +494,7 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
             # Bei Teilhistorie: Durchschnitt der in der Datei enthaltenen Orders
             # (Naeherung); eine gespeicherte Position aus vollstaendigerer
             # Datei hat Vorrang (webapi).
-            "avg_entry": (notional / abs(trade_contracts * inst_ct_val))
-                         if trade_contracts else Decimal(0),
+            "avg_entry": avg_entry,
             "initial_margin": margin,
             "funding": funding,
             "fees": fees,
@@ -482,10 +511,13 @@ def positions_from_db(conn, ct_val_map=None):
     Originalzeilen liegen als raw-JSON an den Buchungen; die Zeit wird durch
     den UTC-Zeitstempel der Buchung ersetzt, weil Dateien mit verschiedenen
     Zeitzonen exportiert sein koennen."""
-    rows = []
+    rows = {}
+    # Vorhandene Installationen: Fallback auf die Rohdaten der alten Buchungen.
+    # Neue Importe speichern zusätzlich auch Futures-Zeilen ohne Ledgerbewegung.
     for t in conn.execute(
-            """SELECT ts_utc, raw FROM transactions
-               WHERE tx_type IN ('trade_derivative', 'funding_fee') AND raw IS NOT NULL"""):
+            """SELECT source, external_id, ts_utc, raw FROM transactions
+               WHERE tx_type IN ('trade_derivative', 'funding_fee') AND raw IS NOT NULL
+               UNION ALL SELECT source, external_id, ts_utc, raw FROM futures_rows"""):
         try:
             r = json.loads(t["raw"])
         except (ValueError, TypeError):
@@ -494,10 +526,8 @@ def positions_from_db(conn, ct_val_map=None):
             continue
         r = dict(r)
         r["Time"] = t["ts_utc"][:19].replace("T", " ")
-        rows.append(r)
-    if not rows:
-        return []
-    return derive_positions(rows, {"tz_offset": timedelta(0)}, ct_val_map=ct_val_map)
+        rows[(t["source"], t["external_id"])] = r
+    return derive_positions(list(rows.values()), {"tz_offset": timedelta(0)}, ct_val_map=ct_val_map)
 
 
 # --- Einstieg --------------------------------------------------------------
@@ -583,9 +613,12 @@ def import_file(conn, path, source=None):
     # Aus allen importierten Daten, nicht nur aus dieser Datei (sonst fehlen
     # Kaeufe vor dem Exportzeitraum); Rueckfall auf die Datei allein.
     positions = []
-    if kind == "trading":
-        positions = positions_from_db(conn, ct_val_map) or \
-            derive_positions(rows, meta, ct_val_map=ct_val_map)
+    # Ein leeres Resultat kann eine vollständige Schließung sein. Kein Fallback
+    # auf eine Teil-Datei, die alte Positionen fälschlich wieder eröffnet.
+    has_futures = kind == "trading" and any(
+        (r.get("Trade Type") or "").strip() == "Futures" for r in rows)
+    if has_futures:
+        positions = positions_from_db(conn, ct_val_map)
 
     extra = {}
     if kind == "positions":
@@ -602,6 +635,7 @@ def import_file(conn, path, source=None):
         "unknown": sorted(unknown),
         "warnings": warnings,
         "positions": positions,
+        "positionsUpdated": has_futures,
     }
 
 
@@ -736,13 +770,14 @@ def import_wallet_lots(conn, text, filename="bestand.csv"):
     Doppelbuchungen noch bleiben korrigierte Zeilen in alter Fassung stehen.
     Von Hand angelegte Buchungen und OKX-Importe bleiben unberuehrt."""
     lots, problems = parse_wallet_lots(text)
-    if not lots:
+    existing = conn.execute("SELECT COUNT(*) FROM transactions WHERE source = ?", (WALLET_SOURCE,)).fetchone()[0]
+    if not lots or (problems and existing):
         return {
-            "kind": "wallet", "timezone": None, "rowsRead": len(problems),
-            "imported": 0, "skipped": len(problems), "replaced": 0,
+            "kind": "wallet", "timezone": None, "rowsRead": len(lots) + len(problems),
+            "imported": 0, "skipped": len(lots) + len(problems), "replaced": 0,
             "problems": problems, "unknown": [], "positions": [],
-            "warnings": ["Keine gültige Zeile gefunden. Der bisherige Bestand "
-                         "wurde nicht verändert."],
+            "warnings": ["Import abgebrochen: Bitte alle fehlerhaften Zeilen korrigieren. "
+                         "Der bisherige Bestand wurde nicht verändert."],
         }
 
     replaced = L.delete_by_source(conn, WALLET_SOURCE)

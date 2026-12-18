@@ -631,7 +631,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-11-29.1";
+const APP_BUILD="2026-12-18.1";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -736,7 +736,7 @@ function dash(){
   const adj = withPositionEquity(PF, STATE.positions, MARKET);
   const total = adj.totalEur;
   const dep = PF ? N(PF.depositedEur) : null;
-  const res = (total != null && dep != null) ? total - dep : null;
+  const res = (total != null && dep != null && !(PF && PF.blocked)) ? total - dep : null;
   const pct = (res != null && dep) ? res / dep * 100 : null;
 
   const hold = (adj.holdings || []).filter(h => h.eur != null && N(h.eur) > 0);
@@ -808,7 +808,7 @@ function dash(){
   const unrealTotal = (adj.unrealizedEur!=null || walletUnreal!==0 || !hasPositions)
     ? (adj.unrealizedEur||0) + walletUnreal : null;
 
-  const tiles = `<div class="grid4" style="margin-top:12px">
+  const tiles = `${PF && PF.blocked ? `<div class="warn"><b>Portfolio-Bewertung unvollständig</b>Fehlende EUR-Kurse: ${esc((PF.missingRates||[]).join(", "))}</div>` : ""}<div class="grid4" style="margin-top:12px">
     <div class="tile"><div class="tile-k">Eingezahlt</div>
       <div class="tile-v">${eur(dep)}</div>
       <div class="tile-s">${plural(STATE.bucketTotals.neutral||0,"Vorgang","Vorgänge")}</div></div>
@@ -1000,13 +1000,13 @@ function posCard(p, mk){
   const manualAdj = N(p.manual_margin_adjust||0);
   const margin = N(p.margin_balance) + manualAdj;
   const notional = mark!=null ? mark*Math.abs(N(displaySize)) : null;
-  const equity = upnl!=null ? margin+upnl : margin;
+  const equity = upnl!=null ? margin+upnl : null;
   const effLev = (notional!=null && equity>0) ? notional/equity : null;
   const upnlPct = (upnl!=null && margin>0) ? upnl/margin*100 : null;
 
   const stats = st("Größe", nfTrim(displaySize)+" "+esc(p.base||""),
       nf(p.contracts,0)+" Kontrakte")
-    + st("Ø Einstieg", nf(entry)+" USD", (p.partial===true||p.partial==="True")
+    + st("Ø Einstieg", entry>0?nf(entry)+" USD":"–", (p.partial===true||p.partial==="True")
         ? "Näherung – Käufe vor dem ältesten Export fehlen" : undefined)
     + st("Mark-Preis", mark?nf(mark)+" USD":"–", mark?"live":"nicht abrufbar")
     + st("Margin", nf(margin)+" "+ccy,
@@ -1435,7 +1435,7 @@ function taxPanel(){
 
   const remainingCarryNote = (calc) => calc.remainingCarry > 0 ? `<div class="tx-hint"
       style="margin-top:6px;color:var(--a22)">Verlustvortrag übrig: ${eur(calc.remainingCarry)}
-      (für Folgejahre erneut eintragen)</div>` : "";
+      (wird automatisch fortgeschrieben)</div>` : "";
 
   const card23 = `<div class="taxcard" data-b="par23">
     <div class="tx-law">§ 23 EStG</div><div class="tx-name">Private Veräußerungsgeschäfte</div>
@@ -1446,7 +1446,7 @@ function taxPanel(){
     <div class="fg-bar ${c23.exceeded?"over":""}"><i style="width:${
       Math.max(0,Math.min(100,g23/fg23*100))}%"></i></div>
     <div class="tx-hint">${c23.exceeded
-      ? `Freigrenze von ${eur(fg23)} überschritten – der <b>gesamte</b> Gewinn ist steuerpflichtig${
+      ? `Freigrenze von ${eur(fg23)} erreicht oder überschritten – der <b>gesamte</b> Gewinn ist steuerpflichtig${
           c23.usedCarry>0?" (nach Abzug des Verlustvortrags)":""}.`
       : g23 <= 0
         ? `Kein steuerpflichtiger Gewinn. Die Freigrenze von ${eur(fg23)} ist unberührt.`
@@ -1457,7 +1457,7 @@ function taxPanel(){
       ${y.par23.count} steuerpflichtige, ${y.par23.countTaxFree} steuerfreie Veräußerungen</div>
   </div>`;
 
-  const SPARERPAUSCHBETRAG = 1000;
+  const SPARERPAUSCHBETRAG = N(y.par20.sparerpauschbetrag);
   const nativeStr20 = Object.entries(y.par20.native||{})
     .map(([a,v])=>`${nfx(v)} ${esc(a)}`).join(" + ");
   const partialUnpriced20 = !y.par20.allUnpriced && y.par20.unpriced > 0
@@ -1479,7 +1479,7 @@ function taxPanel(){
     const usedPausch = r20 > 0 ? Math.min(SPARERPAUSCHBETRAG, afterCarry20) : 0;
     const afterPausch = r20 > 0 ? afterCarry20 - usedPausch : afterCarry20;
     const remainingCarry20 = c20in - usedCarry20;
-    const pctPausch = Math.max(0, Math.min(100, afterCarry20 / SPARERPAUSCHBETRAG * 100));
+    const pctPausch = SPARERPAUSCHBETRAG > 0 ? Math.max(0, Math.min(100, afterCarry20 / SPARERPAUSCHBETRAG * 100)) : 0;
     const pctCarry20 = c20in > 0 ? Math.min(100, usedCarry20 / c20in * 100) : 0;
 
     card20 = `<div class="taxcard" data-b="par20">
@@ -1529,7 +1529,7 @@ function taxPanel(){
     <div class="fg-bar ${c22.exceeded?"over":""}"><i style="width:${
       Math.max(0,Math.min(100,r22/fg22*100))}%"></i></div>
     <div class="tx-hint">${c22.exceeded
-      ? `Freigrenze von ${eur(fg22)} überschritten – der gesamte Betrag ist steuerpflichtig.`
+      ? `Freigrenze von ${eur(fg22)} erreicht oder überschritten – der gesamte Betrag ist steuerpflichtig.`
       : r22 <= 0
         ? `Keine Einkünfte in diesem Topf. Die Freigrenze liegt bei ${eur(fg22)}.`
         : `Noch ${eur(fg22-r22)} bis zur Freigrenze von ${eur(fg22)}${
@@ -1553,7 +1553,7 @@ function taxPanel(){
         ${dl("Anschaffungskosten", eur(dc.so23.cost))}
         ${dl("Werbungskosten", eur(dc.so23.werbungskosten))}
         ${dl("Gewinn/Verlust", eur(dc.so23.gain), "total")}
-        ${dl("Freigrenze", dc.so23.freigrenzeExceeded ? "überschritten" : "nicht überschritten – steuerfrei")}
+        ${dl("Freigrenze", dc.so23.freigrenzeExceeded ? "erreicht/überschritten" : "nicht überschritten – steuerfrei")}
         ${N(dc.so23.carryUsed)>0 ? dl("Verlustvortrag (Abzug durchs Finanzamt)", "−"+eur(dc.so23.carryUsed)) : ""}
       </div>
       <div class="note-s decl-n">${esc(dc.so23.hint)}${dc.so23.unpriced?` · ${dc.so23.unpriced} Abgänge ohne Kurs nicht enthalten.`:""}</div>
@@ -1562,7 +1562,7 @@ function taxPanel(){
         ${dl("Einnahmen", eur(dc.so22.income))}
         ${dl("Werbungskosten", eur(dc.so22.werbungskosten))}
         ${dl("Einkünfte", eur(dc.so22.result), "total")}
-        ${dl("Freigrenze 256 €", dc.so22.freigrenzeExceeded ? "überschritten" : "nicht überschritten – steuerfrei")}
+        ${dl("Freigrenze 256 €", dc.so22.freigrenzeExceeded ? "erreicht/überschritten" : "nicht überschritten – steuerfrei")}
       </div>
       <div class="decl-h">${esc(dc.kap20.label)}</div>
       <div class="td-sum">
@@ -1595,6 +1595,11 @@ function taxPanel(){
       ${carryRow("par23","§ 23 · Veräußerungsgeschäfte", y.par23)}
       ${carryRow("par20","§ 20 · Termingeschäfte", y.par20)}
       ${carryRow("par22","§ 22 · Sonstige Einkünfte", y.par22)}
+      <div class="carryrow">
+        <label>§ 20 · Verfügbarer Sparer-Pauschbetrag<span class="carry-src">Nur der für diese Kapitalerträge noch verfügbare Betrag. Leer = gesetzlicher Einzelbetrag.</span></label>
+        <div class="carry-in"><input id="pauschInput" type="text" inputmode="decimal" value="${nf(SPARERPAUSCHBETRAG)}" aria-label="Verfügbarer Sparer-Pauschbetrag"><span>€</span></div>
+        <button id="pauschSave" class="carry-save">Speichern</button>
+      </div>
     </div>`;
 
   // Bei vielen kleinen Zukaeufen (z.B. jede einzelne Funding-Gutschrift ein
@@ -1778,8 +1783,8 @@ function taxPanel(){
       häufigem Handel (Funding, Gebühren) sonst unübersichtlich viele Kleinstbeträge.</div>
     <div class="card">${disp}</div>
     <div class="actions noprint" style="margin-top:20px;border:none;padding-top:0">
-      <button class="act primary" id="btnPdf">PDF herunterladen (Deckblatt + Buchungsliste)</button>
-      <button class="act" id="btnCsv">CSV herunterladen</button>
+      <button class="act primary" id="btnPdf" ${TAXR.blocked?"disabled":""}>PDF herunterladen (Deckblatt + Buchungsliste)</button>
+      <button class="act" id="btnCsv" ${TAXR.blocked?"disabled":""}>CSV herunterladen</button>
     </div>
     <div class="note noprint" style="padding-left:0">Das PDF enthält ein Deckblatt mit dem
       Ergebnis je Steuertopf, danach alle Buchungen des Jahres ${YEAR} gruppiert nach Topf.</div>
@@ -2218,7 +2223,15 @@ function wireTax(){
     }
   };
 
-  document.querySelectorAll(".carryrow").forEach(row=>{
+  if($("#pauschSave")) $("#pauschSave").onclick=async()=>{
+    const raw=numIn($("#pauschInput").value);
+    const amount=raw===""?null:raw;
+    try {
+      await api("/api/sparerpauschbetrag",{year:YEAR,amount});
+      TAXR=await api("/api/tax"); render();
+    } catch(e){ alert(e.message||e); }
+  };
+  document.querySelectorAll(".carryrow[data-bucket]").forEach(row=>{
     const bucket = row.dataset.bucket;
     const input = row.querySelector(".carry-input");
     const btn = row.querySelector(".carry-save");

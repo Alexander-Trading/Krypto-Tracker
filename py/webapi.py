@@ -60,7 +60,8 @@ def _connect():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = DELETE")
-    if not _initialized:
+    if not _initialized or not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='futures_rows'").fetchone():
         L.init_db(conn)
         _initialized = True
     return conn
@@ -224,6 +225,8 @@ async def _route_get(path, query, conn):
     if path == "/api/tax":
         rep = await TAX.build_report(conn, fetcher=MK.eur_rate_on)
         fmt = (q.get("format") or [""])[0]
+        if fmt in ("csv", "pdf") and rep["blocked"]:
+            return {"__error__": "Steuerreport nicht belastbar. Bitte fehlende Kurse, FIFO-Bestände und offene Zuordnungen im Steuer-/Prüfen-Tab klären."}
         if fmt == "csv":
             return {"__csv__": TAX.report_csv(rep)}
         if fmt == "pdf":
@@ -239,7 +242,7 @@ async def _route_get(path, query, conn):
             span = conn.execute(
                 "SELECT MIN(ts_utc), MAX(ts_utc) FROM transactions").fetchone()
             meta_text = (
-                f"Krypto-Tracker · OKX · Zeitraum {span[0][:10]} bis {span[1][:10]} · "
+                f"Krypto-Tracker · OKX · Zeitraum {span[0][:10] if span[0] else '–'} bis {span[1][:10] if span[1] else '–'} · "
                 f"erstellt {rep['generatedAt'][:16].replace('T',' ')}")
             import base64
             body = PDF.build_pdf(rep, year, meta_text)
@@ -282,6 +285,11 @@ async def _route_get(path, query, conn):
 
     if path == "/api/funding":
         return await TAX.funding_analysis(conn, fetcher=MK.eur_rate_on)
+
+    if path == "/api/sparerpauschbetrag":
+        TAX.set_sparerpauschbetrag(conn, int(body["year"]),
+                                  None if body.get("amount") in (None, "") else body["amount"])
+        return {"ok": True}
 
     if path == "/api/losscarry":
         return {"items": [dict(r) for r in conn.execute(
@@ -344,7 +352,7 @@ async def _route_post(path, body, conn):
             fp = Path(tmp) / name
             fp.write_text(body.get("text") or "", encoding="utf-8")
             result = IMP.import_file(conn, fp, source="okx_csv")
-        if result.get("positions"):
+        if result.get("positionsUpdated"):
             ps = [{k: (str(v) if isinstance(v, Decimal) else v)
                    for k, v in p.items()} for p in result["positions"]]
             # Datei deckt die Position nur teilweise ab (Eroeffnung vor dem
@@ -355,7 +363,9 @@ async def _route_post(path, body, conn):
             for i, p in enumerate(ps):
                 o = old.get(p["instrument"])
                 if p.get("partial") and o and L.D(o.get("contracts") or 0) == L.D(p["contracts"]):
-                    ps[i] = o
+                    p["avg_entry"] = o["avg_entry"]
+                if o and "manual_margin_adjust" in o and o.get("side") == p.get("side"):
+                    p["manual_margin_adjust"] = o["manual_margin_adjust"]
             set_state(conn, "positions", ps)
             result["positions"] = ps
         result["state"] = build_state(conn)
@@ -387,7 +397,7 @@ async def _route_post(path, body, conn):
             "DELETE FROM entries; DELETE FROM transactions; "
             "DELETE FROM balance_snapshots; DELETE FROM import_runs; "
             "DELETE FROM app_state; DELETE FROM loss_carryforward; "
-            "DELETE FROM closed_positions;")
+            "DELETE FROM closed_positions; DELETE FROM futures_rows;")
         conn.commit()
         return build_state(conn)
 

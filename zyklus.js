@@ -223,9 +223,13 @@ function build(P, bg, fng, der){
   const plaw = age.map(a => Math.pow(10, 5.84 * Math.log10(a) - 17.01));
   // Wochen-RSI: je Tag der RSI der Wochenschlusskurse bis dahin
   const wk = [], wkIdx = [];
-  for(let i = n - 1; i >= 0; i -= 7){ wk.unshift(p[i]); wkIdx.unshift(i); }
+  // Fester Wochenschluss (Sonntag UTC); ein Wert gilt erst ab dem
+  // Wochenschluss. Rückwärts befüllen würde historische Zukunftsdaten nutzen.
+  for(let i = 0; i < n; i++){
+    if(new Date(dayMs(P.days[i])).getUTCDay() === 0){ wk.push(p[i]); wkIdx.push(i); }
+  }
   const wr = rsi(wk, 14), wrsi = new Array(n).fill(null);
-  wkIdx.forEach((i, k) => { for(let j = i; j > i - 7 && j >= 0; j--) wrsi[j] = wr[k]; });
+  wkIdx.forEach((i, k) => { for(let j = i; j < (wkIdx[k+1] ?? n); j++) wrsi[j] = wr[k]; });
 
   const add = (o) => {
     // o.series: Wert je Tagesindex (oder Funktion(index) -> Wert), o.map: Wert -> Score
@@ -462,7 +466,9 @@ function html(S){
   const bots = B.ind.filter(o => o.score != null && o.score <= 0).length;
   const P = S.P, price = P.p[P.p.length - 1];
   const prevIdx = Math.max(0, P.p.length - 31);
-  const prev = composite(B.ind, prevIdx);
+  const common = B.ind.filter(o => o.score != null && o.scoreAt && o.scoreAt(prevIdx) != null);
+  const prev = composite(common, prevIdx);
+  const currentComparable = composite(common);
   const grp = (g, title) => {
     const list = B.ind.filter(o => o.g === g);
     return list.length ? `<div class="sect">${title}</div><div class="card">${list.map(rowHtml).join("")}</div>` : "";
@@ -475,10 +481,10 @@ function html(S){
     <div class="zk-zt">${z[2]}</div>
     <div class="zk-kpis">
       <div><span>BTC</span><b>${usd(price)}</b></div>
-      <div><span>Vor 30 Tagen</span><b>${prev ? Math.round(prev.score) : "–"}</b></div>
+      <div><span>30 Tage (gleiche Indikatoren)</span><b>${prev && currentComparable ? Math.round(prev.score) + " → " + Math.round(currentComparable.score) : "–"}</b></div>
       <div><span>Boden / Top</span><b><em style="font-style:normal;color:var(--up)">${bots}</em> / <em style="font-style:normal;color:var(--down)">${tops}</em></b></div>
     </div>
-    <div class="zk-zt" style="margin-top:10px">${c.n} Indikatoren · ${bots} an der Boden-Schwelle, ${tops} an der Top-Schwelle</div>
+    <div class="zk-zt" style="margin-top:10px">${c.n} von 14 Indikatoren · ${bots} an der Boden-Schwelle, ${tops} an der Top-Schwelle</div>
     <button class="zk-refresh" id="zkRefresh">Aktualisieren</button>
   </div>
   ${S.errors.length ? `<div class="zk-err">${S.errors.map(esc).join("<br>")}</div>` : ""}
@@ -488,7 +494,7 @@ function html(S){
       `<button data-zr="${k}" aria-pressed="${RANGE === k}">${l}</button>`).join("")}</div>
     <div class="zk-chart">${historySvg(S)}</div>
     <div class="zk-leg"><span style="color:rgb(24,185,138)">● Boden</span><span style="color:rgb(224,180,78)">● neutral</span><span style="color:rgb(225,74,66)">● Top</span><span style="color:var(--a20)">— Score</span></div>
-    <div class="note" style="padding:0 20px 14px">Der Verlauf rechnet mit allen Indikatoren, für die es Historie gibt (On-Chain-Daten der kostenlosen Quelle: letzte 4 Jahre, Funding nur aktuell).</div>
+    <div class="note" style="padding:0 20px 14px">Der Verlauf rechnet mit allen Indikatoren, für die es Historie gibt (On-Chain-Daten der kostenlosen Quelle: letzte 4 Jahre, Funding nur aktuell). Die Zusammensetzung ändert sich: historische Scores sind deshalb nicht direkt mit dem heutigen Gesamtscore vergleichbar.</div>
   </div>
   ${grp("chain", "On-Chain-Bewertung")}
   ${grp("ma", "Gleitende Durchschnitte und Modelle")}

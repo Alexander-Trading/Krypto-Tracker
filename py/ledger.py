@@ -104,6 +104,22 @@ def inspect_db_file(path):
             conn.close()
             return {"ok": False,
                     "error": "Das sieht nicht nach einer Krypto-Tracker-Datenbank aus."}
+        integrity = conn.execute("PRAGMA quick_check").fetchall()
+        if not integrity or any(r[0] != "ok" for r in integrity):
+            conn.close()
+            return {"ok": False, "error": "Die Datenbanksicherung ist beschädigt."}
+        if conn.execute("PRAGMA foreign_key_check").fetchone():
+            conn.close()
+            return {"ok": False, "error": "Die Sicherung enthält verwaiste Buchungszeilen."}
+        required = {
+            "transactions": {"id", "ts_utc", "tx_type", "account", "tax_bucket", "source", "external_id", "note", "raw", "imported_at"},
+            "entries": {"id", "transaction_id", "asset", "amount", "kind", "eur_value", "price_source"},
+        }
+        for table, columns in required.items():
+            present = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if not columns <= present:
+                conn.close()
+                return {"ok": False, "error": "Die Datenbankstruktur ist nicht mit dem Tracker kompatibel."}
         tx_count = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
         span = conn.execute(
             "SELECT MIN(ts_utc), MAX(ts_utc) FROM transactions").fetchone()

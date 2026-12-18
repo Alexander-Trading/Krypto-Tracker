@@ -12,6 +12,7 @@ weasyprint - laeuft ueberall dort, wo auch python3 selbst laeuft.
 
 from decimal import Decimal
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -166,9 +167,10 @@ def _cover(report, year, meta_text, styles):
         blockers.append(f"{report['unknownCount']} Vorgänge sind keinem Steuertopf zugeordnet.")
     if report.get("missingRatesCount"):
         blockers.append(f"Für {report['missingRatesCount']} Positionen fehlt ein EUR-Kurs.")
+    blockers.extend(report.get("warnings") or [])
     if blockers:
         flow.append(Paragraph(
-            "REPORT NOCH NICHT BELASTBAR: " + " ".join(blockers), styles["warn"]))
+            "REPORT NOCH NICHT BELASTBAR: " + escape(" ".join(blockers)), styles["warn"]))
         flow.append(Spacer(1, 10))
 
     p23, p20, p22 = y["par23"], y["par20"], y["par22"]
@@ -178,7 +180,7 @@ def _cover(report, year, meta_text, styles):
     p23_taxable = Decimal(str(p23["taxable"]))
     p23_loss = p23_gain < 0
     p23_status = "Jahresverlust" if p23_loss else (
-        "unter Freigrenze" if not p23["exceeded"] else "Freigrenze überschritten")
+        "unter Freigrenze" if not p23["exceeded"] else "Freigrenze erreicht/überschritten")
     flow.append(_pot_table(
         styles, "§ 23 EStG", "Private Veräußerungsgeschäfte",
         f"{p23['count']} steuerpflichtig · {p23['countTaxFree']} steuerfrei",
@@ -211,7 +213,7 @@ def _cover(report, year, meta_text, styles):
             flow.append(Paragraph(
                 f"Freigrenze: {_money(p23_gain)} von {_money(p23_fg)} - "
                 + ("darunter, komplett steuerfrei" if not p23["exceeded"] else
-                   f"überschritten, GESAMTER Betrag steuerpflichtig: {_money(p23_taxable)}"),
+                   f"erreicht/überschritten, GESAMTER Betrag steuerpflichtig: {_money(p23_taxable)}"),
                 indent23))
             flow.append(Spacer(1, 2))
             pct_fg = float(min(p23_gain, p23_fg) / p23_fg * 100) if p23_fg else 0
@@ -275,7 +277,7 @@ def _cover(report, year, meta_text, styles):
     p22_taxable = Decimal(str(p22["taxable"]))
     p22_loss = p22_result < 0
     p22_status = "Jahresverlust" if p22_loss else (
-        "unter Freigrenze" if not p22["exceeded"] else "Freigrenze überschritten")
+        "unter Freigrenze" if not p22["exceeded"] else "Freigrenze erreicht/überschritten")
     flow.append(_pot_table(
         styles, "§ 22 Nr. 3 EStG", "Sonstige Einkünfte",
         f"{p22['count']} Buchungen",
@@ -304,7 +306,7 @@ def _cover(report, year, meta_text, styles):
             flow.append(Paragraph(
                 f"Freigrenze: {_money(p22_result)} von {_money(p22_fg)} - "
                 + ("darunter, komplett steuerfrei" if not p22["exceeded"] else
-                   f"überschritten, GESAMTER Betrag steuerpflichtig: {_money(p22_taxable)}"),
+                   f"erreicht/überschritten, GESAMTER Betrag steuerpflichtig: {_money(p22_taxable)}"),
                 indent22))
             flow.append(Spacer(1, 2))
             pct_fg = float(min(p22_result, p22_fg) / p22_fg * 100) if p22_fg else 0
@@ -636,8 +638,12 @@ def build_holdings_pdf(h, meta_text="") -> bytes:
                            f"{h['generatedAt'][:16].replace('T', ' ')}")
     f = [Paragraph("KRYPTOWERTE · BESTANDSNACHWEIS", styles["eyebrow"]),
          Paragraph(f"Bestand zum {day}", styles["title"]),
-         Paragraph(meta_text or "Stand jeweils zum Tagesende (UTC).", styles["sub"])]
+         Paragraph(meta_text or "Stand jeweils zum Tagesende (deutsche Zeit).", styles["sub"])]
 
+    if h.get("blocked"):
+        f.append(Paragraph("NACHWEIS NOCH NICHT BELASTBAR: Kurs- oder FIFO-Daten fehlen.", styles["warn"]))
+        for warning in h.get("warnings", []):
+            f.append(Paragraph(escape(warning), styles["warn"]))
     f.append(Paragraph("Bestand je Verwahrort", styles["h2"]))
     f.append(Spacer(1, 4))
     f.append(_grid(styles, ["Verwahrort", "Kryptowert", "Menge", "Kurs (EUR)", "Wert (EUR)"],
@@ -682,7 +688,7 @@ def build_holdings_pdf(h, meta_text="") -> bytes:
         f.append(Spacer(1, 10))
 
     notes = ["Bewertung zum EUR-Tageskurs des Stichtags (OKX). Anschaffungskosten nach FIFO "
-             "über alle Konten, Gebühren eingerechnet.",
+             "je Wallet (OKX und Trezor), Gebühren eingerechnet.",
              "Offene Futures-Positionen: die hinterlegte Marge ist im USDC-Bestand enthalten, "
              "nicht realisierte Gewinne/Verluste der Positionen nicht."]
     if h.get("missingRates"):
@@ -705,6 +711,10 @@ def build_origin_pdf(o, meta_text="") -> bytes:
          Paragraph("Herkunft der Mittel", styles["title"]),
          Paragraph((meta_text + " · " if meta_text else "") + f"Zeitraum bis {day}", styles["sub"])]
 
+    if o.get("blocked"):
+        f.append(Paragraph("NACHWEIS NOCH NICHT BELASTBAR: Kurs-, Zuordnungs- oder FIFO-Daten fehlen.", styles["warn"]))
+        for warning in o.get("warnings", []):
+            f.append(Paragraph(escape(warning), styles["warn"]))
     # 1. Zusammenfassung / Abstimmung
     f.append(Paragraph("1. Zusammenfassung", styles["h2"]))
     f.append(Spacer(1, 4))

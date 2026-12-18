@@ -96,9 +96,7 @@ CREATE TABLE IF NOT EXISTS import_runs (
 
 
 -- Manuell eingetragener Verlustvortrag aus Vorjahren, je Steuertopf und Jahr,
--- fuer das er zur Verrechnung antritt. Wird nicht automatisch fortgeschrieben -
--- die Person traegt jedes Jahr ein, was laut eigener/vorheriger Erklaerung an
--- Verlust noch offen ist.
+-- fuer das er zur Verrechnung antritt. Manuelle Feststellungswerte haben Vorrang; ansonsten wird automatisch fortgeschrieben.
 CREATE TABLE IF NOT EXISTS loss_carryforward (
     year        INTEGER NOT NULL,
     bucket      TEXT    NOT NULL,   -- par23 | par20 | par22
@@ -148,3 +146,13 @@ CREATE TABLE IF NOT EXISTS closed_positions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_closedpos_closed ON closed_positions (closed_utc);
+
+-- Originalzeilen der Trading History, auch ohne Guthabenbewegung.
+-- Keine Steuerbuchung; nur zur Rekonstruktion offener Futures-Positionen.
+CREATE TABLE IF NOT EXISTS futures_rows (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    ts_utc TEXT NOT NULL,
+    raw TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
+);
