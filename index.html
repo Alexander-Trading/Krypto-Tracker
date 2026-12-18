@@ -2,35 +2,37 @@
 <html lang="de" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Krypto-Tracker</title>
 <link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Krypto-Tracker">
-<meta name="theme-color" content="#0A0D12">
+<meta name="theme-color" content="#090F19">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root[data-theme="dark"]{
   color-scheme: dark;
-  --bg:#0A0D12; --panel:#12171F; --panel-2:#1A2029; --raise:#222A35;
-  --line:#232B36; --line-2:#2E3743;
-  --fg:#EDF0F4; --dim:#8A94A3; --faint:#5A6472;
-  --a23:#3FBF8F; --a20:#5B93F5; --a22:#E0B44E; --neutral:#6B7484; --alert:#F0714F;
-  --up:#3FBF8F; --down:#F0714F;
+  --bg:#090F19; --panel:#141F2F; --panel-2:#19283A; --raise:#23354C;
+  --line:#24364B; --line-2:#354B65;
+  --fg:#F0F5FC; --dim:#A6B6CB; --faint:#93A4BC;
+  --a23:#50D9A5; --a20:#8AB8FF; --a22:#F5C47C; --neutral:#A3B4C9; --alert:#FF967D;
+  --up:#50D9A5; --down:#FF967D;
   --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 28px -16px rgba(0,0,0,.55);
-  --hero-grad:linear-gradient(160deg,#182430 0%,#12171F 55%);
+  --hero-grad:linear-gradient(125deg,#203B58 0%,#14253B 48%,#142033 100%);
+  --nav-bg:#101B2A; --accent-ink:#0A182A; --alert-ink:#251409;
 }
 :root[data-theme="light"]{
   color-scheme: light;
-  --bg:#F4F6FB; --panel:#FFFFFF; --panel-2:#F7F8FC; --raise:#ECEFF7;
+  --bg:#F1F5FA; --panel:#FFFFFF; --panel-2:#F3F7FC; --raise:#E3ECF9;
   --line:#EBEEF5; --line-2:#DDE2EE;
-  --fg:#151A2B; --dim:#767E93; --faint:#A5ABBC;
-  --a23:#18B98A; --a20:#4A6CF0; --a22:#C98A1E; --neutral:#8E96A8; --alert:#E14A42;
-  --up:#18B98A; --down:#E14A42;
+  --fg:#172A43; --dim:#51647E; --faint:#5E7087;
+  --a23:#147656; --a20:#245B9F; --a22:#976418; --neutral:#63748A; --alert:#B63F32;
+  --up:#147656; --down:#B63F32;
   --shadow:0 1px 2px rgba(20,25,50,.04), 0 10px 24px -14px rgba(20,25,50,.14);
-  --hero-grad:linear-gradient(160deg,#FFFFFF 0%,#ECF0FB 65%);
+  --hero-grad:linear-gradient(125deg,#FFFFFF 0%,#E8F0FC 100%);
+  --nav-bg:#FFFFFF; --accent-ink:#FFFFFF; --alert-ink:#FFFFFF;
 }
 :root{
   --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
@@ -489,6 +491,126 @@ input.mini{font-family:var(--mono);font-size:12.5px;padding:7px 10px;border-radi
   .search{margin-left:0;width:100%}
 }
 
+/* Midnight Premium — Navigation, Typografie und Oberflächen.
+   Alle fachlichen Farben, Zahlen und Bedienelemente bleiben erhalten. */
+body{font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;padding:max(28px,env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) 36px max(28px,env(safe-area-inset-left))}
+header{margin-bottom:20px;gap:12px}
+.brand .logo{width:44px;height:44px;flex:0 0 44px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:4px}
+h1{font-size:21px;font-weight:700;letter-spacing:-.035em}
+.hsub{font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--dim)}
+.hmeta{font-family:var(--sans);font-size:12px;line-height:1.4;margin-left:auto}
+.hmeta span{display:block}
+.tabbadge{color:var(--alert-ink)}
+.rvctl button{color:var(--accent-ink)}
+.themetoggle{box-shadow:none;padding:4px}
+.themetoggle button{min-height:36px;font-size:12px;padding:6px 12px;color:var(--dim)}
+.themetoggle button.on{color:var(--fg);background:var(--raise)}
+.appnav{position:sticky;top:0;z-index:80;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 0 22px;padding:5px;border:1px solid var(--line);border-radius:16px;background:var(--nav-bg);box-shadow:var(--shadow)}
+.appnav-btn{min-width:0;min-height:49px;display:flex;align-items:center;justify-content:center;gap:9px;position:relative;font:600 14px var(--sans);color:var(--dim);background:transparent;border:0;border-radius:11px;padding:10px 6px;cursor:pointer}
+.appnav-btn svg{width:21px;height:21px;flex:none}
+.appnav-btn:hover{color:var(--fg);background:var(--panel-2)}
+.appnav-btn[aria-current="page"],.appnav-btn.is-current{color:var(--a20);background:var(--raise)}
+.appnav-btn:focus-visible,.themetoggle button:focus-visible,.dash-review:focus-visible,.pos-preview:focus-visible{outline:2px solid var(--a20);outline-offset:2px}
+.appnav-btn .tabbadge{position:absolute;top:2px;right:5px;margin:0}
+#panel{min-width:0}
+.card,.tile,.taxcard,.hero{border-radius:18px}
+.card+.card,.grid+.card,.card+.grid{margin-top:16px}
+.ch{padding:18px 22px}
+.ct{font-size:16px;font-weight:600;letter-spacing:-.015em}
+.eyebrow,.tile-k,.sect{font-family:var(--sans);font-weight:600;letter-spacing:0;text-transform:none;font-size:13px;color:var(--dim)}
+.sect{font-size:17px;font-weight:600;letter-spacing:-.015em;color:var(--fg);margin:26px 0 10px}
+.hero{padding:30px;gap:30px;border-color:var(--line-2);border-radius:22px}
+.hero-l{flex:1.35 1 270px}.hero-r{flex:1 1 280px}
+.hero-v,.tile-v,.tx-amount,.liqbig,.zk-score{font-family:var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.hero-v{font-size:clamp(34px,4.2vw,52px);font-weight:700;margin:9px 0 10px;overflow-wrap:anywhere}
+.hero-sub{gap:7px;align-items:baseline}
+.delta,.hero-vs,.lsplit{font-family:var(--sans);font-variant-numeric:tabular-nums}
+.delta{padding:4px 8px;border-radius:7px;font-size:14px;font-weight:600}
+.lsplit{font-size:12px}
+.hero-r .eyebrow{margin-bottom:12px!important}
+.alloc{height:10px;border-radius:6px;gap:2px}
+.legend{gap:9px}
+.lval{font-family:var(--sans);font-variant-numeric:tabular-nums}
+.grid,.grid2,.grid3,.grid4,.taxgrid{gap:12px}
+.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile{min-width:0;padding:19px 18px}
+.tile-k{margin-bottom:6px}
+.tile-v{font-size:25px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.tile-s{font-family:var(--sans);font-size:12px;line-height:1.4;color:var(--dim)}
+button.act{min-height:40px;padding:9px 15px;border-radius:10px;font-weight:600}
+button.act.primary{background:var(--a20);color:var(--accent-ink);border-color:var(--a20)}
+.chip,.ychip{min-height:36px}
+.chip[aria-pressed="true"],.ychip[aria-pressed="true"]{background:var(--raise);color:var(--a20);border-color:var(--a20)}
+.tx-amount{font-size:32px}
+.tx-law,.tx-hint,.note,.note-s,.when,.st-s{color:var(--dim)}
+.taxcard:hover{border-left-color:var(--line-2);border-right-color:var(--line-2);border-bottom-color:var(--line-2)}
+.tx-more{color:var(--a20);font-weight:600}
+.menubtn,.ovclose{min-width:44px;min-height:44px}
+.overlay{padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.tab{min-height:100px;border-radius:16px}
+.stat{min-width:0;overflow-wrap:anywhere}
+.dash-review{display:flex;width:100%;margin-top:16px;align-items:center;text-align:left;gap:12px;border:1px solid color-mix(in srgb,var(--a22) 36%,var(--line));background:color-mix(in srgb,var(--a22) 9%,var(--panel));color:var(--fg);font:500 14px var(--sans);padding:13px 15px;border-radius:14px;cursor:pointer}
+.dash-review svg{flex:none;color:var(--a22);width:22px;height:22px}
+.dash-review b{font-weight:600;color:var(--a22)}
+.dash-review .review-copy{display:grid;gap:2px;flex:1;min-width:0}
+.dash-review small{font-size:12px;color:var(--dim)}
+.pos-preview{width:100%;display:flex;align-items:center;gap:12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer;padding:15px 20px}
+.pos-preview:first-child{border-top:0}
+.pos-preview:hover{background:var(--panel-2)}
+.pos-symbol{width:39px;height:39px;border-radius:12px;flex:none;background:var(--raise);color:var(--a20);display:grid;place-items:center;font-size:13px;font-weight:700}
+.pos-symbol.btc{background:color-mix(in srgb,var(--a22) 18%,var(--panel));color:var(--a22)}
+.pos-preview-label{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.pos-preview-label b{font-weight:600}
+.pos-preview-label small,.pos-preview-value small{font-size:12px;color:var(--dim)}
+.pos-preview-value{display:grid;gap:3px;font-variant-numeric:tabular-nums;text-align:right;max-width:45%;overflow-wrap:anywhere}
+.pos-preview-value b{font-size:15px;font-weight:600}
+.pos-preview-value.up b{color:var(--up)}.pos-preview-value.down b{color:var(--down)}
+.dash-lower{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px}
+@media(min-width:950px){.dash-lower.has-fees{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}}
+@media(max-width:720px){
+  .wrap{padding:max(18px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left))}
+  header{margin-bottom:18px;gap:8px;align-items:center}
+  h1{font-size:18px}
+  .brand .logo{width:37px;height:37px;flex-basis:37px;border-radius:11px}
+  .hright{width:auto;flex:1;justify-content:flex-end;gap:6px}
+  .hmeta{flex:1 0 100%;order:3;display:flex;gap:7px;flex-wrap:wrap;text-align:left;margin:0;font-size:11.5px}
+  .hmeta span+span::before{content:"·";margin-right:7px}
+  .themetoggle button{min-height:40px;padding:5px 8px;font-size:11px}
+  .appnav{position:fixed;top:auto;bottom:0;left:0;right:0;margin:0;z-index:80;border:0;border-top:1px solid var(--line);border-radius:0;gap:2px;padding:6px max(8px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-shadow:0 -6px 26px rgba(0,0,0,.13)}
+  .appnav-btn{flex-direction:column;gap:4px;padding:6px 1px;min-height:53px;font-size:10.5px;border-radius:10px}
+  .appnav-btn svg{width:21px;height:21px}
+  .appnav-btn .tabbadge{right:7px;top:1px}
+  .hero{padding:22px 18px;gap:20px;border-radius:20px}
+  .hero-l,.hero-r{flex:1 1 100%}
+  .hero-v{font-size:clamp(32px,9vw,44px)}
+  .hero-r{border-top:1px solid var(--line-2);padding-top:16px}
+  .grid4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid2,.grid3,.grid4{gap:9px}
+  .tile{padding:15px 12px;border-radius:15px}
+  .tile-v{font-size:clamp(16px,5.1vw,22px)}
+  .tile-k,.tile-s{font-size:12px}
+  .ch,.pad,.pos-preview{padding:14px 15px}
+  .stat{flex:1 1 42%;padding:13px 14px}
+  .txform input,.txform select,.search,input.mini,.sim-f select{font-size:16px;min-width:0}
+  .txform-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .entryrow{flex-wrap:wrap}
+  .entryrow input.easset{flex:0 1 65px}
+  .entryrow input.eamt{flex:1 1 80px;min-width:0}
+  .entryrow select.ekind{flex:1 1 90px}
+  .row{padding:12px 14px}
+  .amt{white-space:normal;overflow-wrap:anywhere}
+  .recon-row{grid-template-columns:minmax(48px,1fr) minmax(0,2fr) minmax(68px,1.4fr);gap:6px;padding:8px 14px}
+  .recon-row>*{min-width:0;overflow-wrap:anywhere}
+  button.act{min-height:44px}
+  .dash-review{padding:12px}
+  .rvctl{flex-wrap:wrap;max-width:100%}.rvctl select{min-width:0;max-width:100%}
+}
+@media(max-width:360px){.wrap{padding-inline:max(11px,env(safe-area-inset-left)) max(11px,env(safe-area-inset-right))}.hright{flex:0 1 auto}.brand{gap:6px}.themetoggle button{padding-inline:6px}.appnav-btn{font-size:10px}.hero-v{font-size:32px}}
+@media print{.appnav{display:none!important}.dash-review{display:none!important}.wrap{padding:0!important}}
+
 /* Druckansicht: nur der Steuerreport, hell und ohne Bedienelemente */
 @media print{
   body{background:#fff;color:#111}
@@ -561,18 +683,25 @@ input.mini{font-family:var(--mono);font-size:12.5px;padding:7px 10px;border-radi
       </svg>
       <div><h1>Krypto-Tracker</h1><div class="hsub"><span id="pageName">Übersicht</span></div></div>
     </div>
+    <div class="hmeta" id="meta"></div>
     <div class="hright">
-      <div class="hmeta" id="meta"></div>
       <div class="themetoggle noprint" id="themeToggle">
         <button data-t="light">☀ Hell</button>
         <button data-t="dark">☾ Dunkel</button>
       </div>
-      <button class="menubtn noprint" id="menuBtn" aria-label="Menü öffnen"
-        aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.7"/><circle cx="12" cy="5" r="1.7"/><circle cx="19" cy="5" r="1.7"/><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/><circle cx="5" cy="19" r="1.7"/><circle cx="12" cy="19" r="1.7"/><circle cx="19" cy="19" r="1.7"/></svg><span class="tabbadge hidden" id="menuBadge">0</span></button>
     </div>
   </header>
 
-  <div id="panel"></div>
+  <nav class="appnav noprint" aria-label="Hauptnavigation">
+    <button class="appnav-btn" data-dest="dash" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg><span>Übersicht</span></button>
+    <button class="appnav-btn" data-dest="positions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Positionen</span></button>
+    <button class="appnav-btn" data-dest="cycle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 0116 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/></svg><span>Zyklus</span></button>
+    <button class="appnav-btn" data-dest="tax"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg><span>Steuer</span></button>
+    <button class="appnav-btn" id="menuBtn" aria-label="Mehr – Menü öffnen"
+        aria-haspopup="dialog" aria-expanded="false" aria-controls="menuOverlay"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.7"/><circle cx="12" cy="5" r="1.7"/><circle cx="19" cy="5" r="1.7"/><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/><circle cx="5" cy="19" r="1.7"/><circle cx="12" cy="19" r="1.7"/><circle cx="19" cy="19" r="1.7"/></svg><span>Mehr</span><span class="tabbadge hidden" id="menuBadge">0</span></button>
+  </nav>
+
+  <main id="panel"></main>
 
   <input type="file" id="dbFile" accept=".db" class="hidden">
   <div class="codever" id="codeVer"></div>
@@ -631,7 +760,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-18.1";
+const APP_BUILD="2026-12-18.2";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -652,9 +781,13 @@ let TXQ={bucket:"",q:"",offset:0,limit:60}, TXD=null;
 
 /* ================= Theme ================= */
 function applyTheme(t){
+  if(t!=="light" && t!=="dark") t="dark";
   document.documentElement.setAttribute("data-theme", t);
-  document.querySelectorAll("#themeToggle button").forEach(b=>
-    b.classList.toggle("on", b.dataset.t===t));
+  document.querySelector('meta[name="theme-color"]').content = t==="light" ? "#F1F5FA" : "#090F19";
+  document.querySelectorAll("#themeToggle button").forEach(b=>{
+    b.classList.toggle("on", b.dataset.t===t);
+    b.setAttribute("aria-pressed", String(b.dataset.t===t));
+  });
   try{ localStorage.setItem("theme", t); }catch(e){}
 }
 (function initTheme(){
@@ -850,7 +983,35 @@ function dash(){
       })()
     : "";
 
-  return hero + tiles + fxNote + feesCard() + recentCard();
+  const fees = feesCard();
+  return hero + tiles + fxNote + dashboardReview() + dashboardPositions() +
+    `<div class="dash-lower${fees?" has-fees":""}">${fees?`<section>${fees}</section>`:""}<section>${recentCard()}</section></div>`;
+}
+
+// Midnight: direkte Zugänge zu Prüfung und offenen Positionen (nur Anzeige).
+function dashboardReview(){
+  const n = STATE.unknown || 0;
+  if(!n) return "";
+  return `<button class="dash-review" onclick="go('review');window.scrollTo(0,0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 5-5"/></svg>
+    <span class="review-copy"><b>${plural(n,"Buchung","Buchungen")} zu prüfen</b><small>Zuordnung vor dem Steuerexport klären</small></span><span aria-hidden="true">›</span></button>`;
+}
+
+function dashboardPositions(){
+  const positions = STATE.positions || [];
+  if(!positions.length) return "";
+  const rows = positions.slice(0,3).map((p,i)=>{
+    const mk = (MARKET||[])[i];
+    const value = mk && !mk.error && mk.unrealizedPnl != null && Number.isFinite(N(mk.unrealizedPnl)) ? N(mk.unrealizedPnl) : null;
+    const base = (p.base||p.instrument||"?").split("-")[0];
+    const side = p.side==="long"?"Long":p.side==="short"?"Short":"";
+    return `<button class="pos-preview" onclick="go('positions');window.scrollTo(0,0)">
+      <span class="pos-symbol${base==="BTC"?" btc":""}" aria-hidden="true">${esc(base.slice(0,4))}</span>
+      <span class="pos-preview-label"><b>${esc(p.instrument)}</b><small>${side?side+" · ":""}Isolated</small></span>
+      <span class="pos-preview-value ${value==null?"":value>=0?"up":"down"}"><b>${value==null?"–":sgn(value)+" "+esc(p.settle_ccy||"USDC")}</b><small>${value==null?"Kurs fehlt":"Unrealisiert"}</small></span>
+      <span aria-hidden="true" style="color:var(--dim)">›</span></button>`;
+  }).join("");
+  return `<div class="sect">Offene Positionen · ${positions.length}</div><div class="card">${rows}
+    <div class="more"><button class="act" onclick="go('positions');window.scrollTo(0,0)">Alle Positionen anzeigen</button></div></div>`;
 }
 
 /* --- Gebühren & Funding --------------------------------------------------- */
@@ -2125,9 +2286,18 @@ function wireJournal(){
 
 function render(){
   $("#meta").innerHTML = STATE&&STATE.hasData
-    ? `${plural(STATE.txCount,"Vorgang","Vorgänge")}<br>${day(STATE.from)} – ${day(STATE.to)}`:"";
+    ? `<span>${plural(STATE.txCount,"Vorgang","Vorgänge")}</span><span>${day(STATE.from)} – ${day(STATE.to)}</span>`:"";
   document.querySelectorAll(".tab").forEach(t=>
     t.setAttribute("aria-selected", t.dataset.tab===TAB));
+  const direct = [...document.querySelectorAll(".appnav-btn[data-dest]")];
+  direct.forEach(b=>{
+    if(b.dataset.dest===TAB) b.setAttribute("aria-current","page");
+    else b.removeAttribute("aria-current");
+  });
+  const extraPage = !direct.some(b=>b.dataset.dest===TAB);
+  $("#menuBtn").classList.toggle("is-current", extraPage);
+  if(extraPage) $("#menuBtn").setAttribute("aria-current","page");
+  else $("#menuBtn").removeAttribute("aria-current");
   const pn = document.querySelector('.tab[data-tab="'+TAB+'"] span:not(.tabbadge)');
   if(pn && $("#pageName")) $("#pageName").textContent = pn.textContent;
   updateReviewBadge();
@@ -2479,11 +2649,13 @@ function openTaxDetail(bucket){
   renderTaxDetail();
   $("#taxDetail").classList.remove("hidden");
   $("#taxDetail").scrollTop = 0;
+  $(".wrap").inert = true;
   document.body.classList.add("menu-open");
   $("#taxDetailClose").focus({preventScroll:true});
 }
 function closeTaxDetail(){
   $("#taxDetail").classList.add("hidden");
+  $(".wrap").inert = false;
   document.body.classList.remove("menu-open");
   const c = document.querySelector(`.taxcard[data-b="${TD.bucket}"]`);
   if(c) c.focus({preventScroll:true});
@@ -2667,15 +2839,23 @@ function openMenu(){
   $("#menuOverlay").classList.remove("hidden");
   document.body.classList.add("menu-open");
   $("#menuBtn").setAttribute("aria-expanded","true");
+  $(".wrap").inert = true;
   const sel = document.querySelector('.tab[aria-selected="true"]');
   if(sel) sel.focus({preventScroll:true});
 }
 function closeMenu(){
+  const wasOpen = !$("#menuOverlay").classList.contains("hidden");
   $("#menuOverlay").classList.add("hidden");
   document.body.classList.remove("menu-open");
+  $(".wrap").inert = false;
   $("#menuBtn").setAttribute("aria-expanded","false");
+  if(wasOpen) $("#menuBtn").focus({preventScroll:true});
 }
 $("#menuBtn").onclick=openMenu;
+document.querySelectorAll(".appnav-btn[data-dest]").forEach(b=>b.onclick=()=>{
+  go(b.dataset.dest);
+  window.scrollTo(0,0);
+});
 $("#menuClose").onclick=closeMenu;
 $("#menuOverlay").onclick=e=>{ if(e.target.id==="menuOverlay"||e.target.classList.contains("ovinner")) closeMenu(); };
 document.addEventListener("keydown",e=>{

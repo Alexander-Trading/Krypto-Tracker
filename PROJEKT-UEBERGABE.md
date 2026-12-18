@@ -155,3 +155,17 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
 - Bitcoin-Zyklus: 30-Tage-Vergleich mit gleicher Indikatorauswahl, Wochen-RSI ohne rückwirkende Nutzung zukünftiger Wochenschlüsse; historische Scores bleiben nur bedingt vergleichbar.
 - Regressionstests: `python3 tests/test_regressions.py` zusätzlich zu `python3 tests/test_backend.py` (synthetische Daten, kein Netz; PDF-Tests mit lokal installiertem ReportLab).
 - Keine persönlichen Daten im Repository. Vor Updates/Reimport die .db sichern. Weitere fachliche Einschränkungen: Verlustrücktrag, andere Einkünfte außerhalb des Trackers, Earn/Staking-Sachverhalte weiterhin separat prüfen.
+
+## Midnight Premium (Build 2026-12-18.2)
+- Stand vor der Umstellung vollständig gesichert: GitHub-Branch
+  `backup/design-vor-midnight-2026-12-18` (Commit `bd3bbe7`, Build 2026-12-18.1).
+  Bei Bedarf nur die alten Oberflächendateien aus dem Branch übernehmen bzw. den Design-Commit revertieren;
+  keine spätere fachliche Änderung oder Datenbank zurücksetzen.
+- Neues dunkelblaues Erscheinungsbild mit kontrastreicherem Hellmodus, großer Portfolio-Zahl,
+  übersichtlichen Kennzahlen und direktem Zugriff auf offene Positionen und ungeklärte Buchungen.
+- Mobile feste Navigationsleiste (Übersicht, Positionen, Zyklus, Steuer, Mehr),
+  auf Desktop oben. Alle bisherigen Menüpunkte und Datenaktionen bleiben unter Mehr.
+  Die Steuer- und Buchungslogik, DB-Struktur, IndexedDB und Pyodide bleiben unverändert.
+- Neu: `tests/test_midnight_ui.py` als UI-Smoke-Test für 320/360/390/768/1280 px
+  gegen eine synthetische API-Brücke (echtes HTML, kein echtes Pyodide/Netz).
+  Ausführen mit installiertem Playwright-Chromium; optional `CHROMIUM_PATH` setzen.
