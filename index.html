@@ -897,7 +897,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-18.3";
+const APP_BUILD="2026-12-19.1";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -1313,6 +1313,16 @@ function posCard(p, mk){
   const effLev = (notional!=null && equity>0) ? notional/equity : null;
   const upnlPct = (upnl!=null && margin>0) ? upnl/margin*100 : null;
 
+  // Use the existing market calculation; neither a missing value nor an error is zero.
+  const validLiq = v => (typeof v === "number" || (typeof v === "string" && v.trim()!=="")) && Number.isFinite(N(v)) && N(v)>=0;
+  const single = live && validLiq(mk.liquidationPrice) ? N(mk.liquidationPrice) : null;
+  const range = live && Array.isArray(mk.liquidationRange) && mk.liquidationRange.length===2 && mk.liquidationRange.every(validLiq)
+    ? mk.liquidationRange.map(N) : null;
+  const liq = single!=null ? single : (range?range[1]:null);
+  const liqValue = single!=null ? nf(single)+" USD" : range ? nf(range[0])+" – "+nf(range[1])+" USD" : "–";
+  const liqSubtitle = single!=null ? (single===0?"Kein positiver Preis (Näherung)":"Berechnet (Näherung)")
+    : range ? "Geschätzte Spanne" : "Nicht berechenbar";
+
   const stats = st("Größe", nfTrim(displaySize)+" "+esc(p.base||""),
       nf(p.contracts,0)+" Kontrakte")
     + st("Ø Einstieg", entry>0?nf(entry)+" USD":"–", (p.partial===true||p.partial==="True")
@@ -1320,6 +1330,7 @@ function posCard(p, mk){
     + st("Mark-Preis", mark?nf(mark)+" USD":"–", mark?"live":"nicht abrufbar")
     + st("Margin", nf(margin)+" "+ccy,
         "inkl. "+nf(p.funding)+" Funding"+(manualAdj!==0?" · "+sgn(manualAdj)+" manuell":""))
+    + st("Liquidationspreis", liqValue, liqSubtitle)
     + st("Effektiver Hebel", effLev!=null?nf(effLev)+"×":"–",
         effLev!=null?"Notional "+nf(notional)+" USD / Equity "+nf(equity)+" "+ccy:
           (mark?"Margin/Equity ≤ 0":"wartet auf Mark-Preis"));
@@ -1332,9 +1343,6 @@ function posCard(p, mk){
       data-margin-adjust="${esc(p.instrument)}" data-margin-current="${esc(String(manualAdj))}"
       >${manualAdj!==0?"Ändern":"Margin nachtragen"}</button></div>`;
 
-  const single = live && mk.liquidationPrice ? N(mk.liquidationPrice) : null;
-  const range = mk && mk.liquidationRange ? mk.liquidationRange.map(N) : null;
-  const liq = single!=null ? single : (range?range[1]:null);
   let liqB="";
   if(liq){
     const lo=liq*0.97, hi=Math.max(entry,mark||entry)*1.06;

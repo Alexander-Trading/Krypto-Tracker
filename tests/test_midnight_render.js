@@ -31,12 +31,17 @@ const result = vm.runInContext(`
   TAXR={years:[{year:2026,par20:{result:"3000"},par23:{gain:"5000"}}]};
   const filled = dash();
   const position = posCard(STATE.positions[0],MARKET[0]);
+  const liqRange = posCard(STATE.positions[0],{liquidationRange:["43000","45000"]});
+  const liqMissing = posCard(STATE.positions[0],null);
+  const liqZero = posCard(STATE.positions[0],{liquidationPrice:"0"});
+  const liqError = posCard(STATE.positions[0],{error:"offline",liquidationPrice:"44000"});
+  const liqInvalid = posCard(STATE.positions[0],{liquidationPrice:"NaN",liquidationRange:[null,"45000"]});
   PF.blocked=true; PF.missingRates=["TEST-COIN"];
   const blocked = dash();
   PF.blocked=false; MARKET=null;
   const unavailable=dash();
   STATE.hasData=false; const empty=dash();
-  ({filled,position,blocked,unavailable,empty})
+  ({filled,position,liqRange,liqMissing,liqZero,liqError,liqInvalid,blocked,unavailable,empty})
 `,context);
 assert.match(result.filled,/class="hero premium-hero"/);
 assert.match(result.filled,/83\.500,00 €/);
@@ -55,7 +60,13 @@ assert.match(result.filled,/\+1\.500,00 USDC/);
 assert.match(result.filled,/2 Buchungen zu prüfen/);
 assert.match(result.position,/class="position-big up">\+1\.500,00 USDC/);
 assert.match(result.position,/\+75,00 % auf Margin/);
-assert.match(result.position,/Effektiver Hebel/);
+const stats = html => [...html.matchAll(/class="stat"><div class="tile-k">([^<]+)<\/div>\s*<div class="tile-v [^"]*">([^<]+)<\/div>(?:<div class="tile-s">([^<]+)<\/div>)?/g)];
+assert.deepEqual(stats(result.position).map(m=>m[1]),["Größe","Ø Einstieg","Mark-Preis","Margin","Liquidationspreis","Effektiver Hebel"]);
+const liqTile = html => stats(html).find(m=>m[1]==="Liquidationspreis").slice(2,4);
+assert.deepEqual(liqTile(result.position),["44.000,00 USD","Berechnet (Näherung)"]);
+assert.deepEqual(liqTile(result.liqRange),["43.000,00 – 45.000,00 USD","Geschätzte Spanne"]);
+assert.deepEqual(liqTile(result.liqZero),["0,00 USD","Kein positiver Preis (Näherung)"]);
+for (const html of [result.liqMissing,result.liqError,result.liqInvalid]) assert.deepEqual(liqTile(html),["–","Nicht berechenbar"]);
 assert.match(result.position,/Liquidation/);
 assert.match(result.position,/data-margin-adjust="BTC-USDC-SWAP"/);
 assert.match(result.blocked,/Portfolio-Bewertung unvollständig/);
