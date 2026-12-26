@@ -63,6 +63,28 @@ async def main():
         M._get=correct
         assert await M._close_on("BTC-EUR","2025-01-01")==123
     finally: M._get=old
+    calls=[]
+    async def batch(path,**kwargs):
+        calls.append(kwargs)
+        return [["1735776000000","1","1","1","200","0","0","0","1"],
+                ["1735689600000","1","1","1","100","0","0","0","1"]]
+    M._get=batch
+    try:
+        assert await M._close_on("DEMO-EUR","2025-01-02")==200
+        assert await M._close_on("DEMO-EUR","2025-01-01")==100
+        assert len(calls)==1 and calls[0]["limit"]=="100"
+    finally: M._get=old
+    c=db()
+    T.store_miss(c,"BTC","2025-01-01")
+    assert T.recent_miss(c,"BTC","2025-01-01")
+    T.store_rate(c,"ETH","2025-01-01",D(123),"okx-utc-v2")
+    old=M.eur_rate_on
+    M.eur_rate_on=fx
+    try:
+        await W._route_post("/api/retry-rates",{},c)
+        assert not T.recent_miss(c,"BTC","2025-01-01")
+        assert T.cached_rate(c,"ETH","2025-01-01")==123
+    finally: M.eur_rate_on=old
     c=db(); T.store_rate(c,"BTC","2025-01-01",D(999),"okx")
     assert T.cached_rate(c,"BTC","2025-01-01") is None
     T.store_rate(c,"BTC","2025-01-01",D(123),"okx-utc-v2")

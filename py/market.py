@@ -293,27 +293,68 @@ def liquidation_price(size, avg_entry, margin_balance, mmr,
 
 # --- Historische EUR-Kurse ------------------------------------------------
 
+# Cache only verified historical UTC candles for the current browser session.
+# Batched requests (100 days) and spacing avoid the OKX rate limit.
+_candle_cache = {}
+_candle_locks = {}
+_candle_last_request = 0.0
+_candle_pace_lock = None
+
+
+async def _paced_candles(path, **params):
+    import asyncio
+    import time
+    global _candle_pace_lock, _candle_last_request
+    if _candle_pace_lock is None:
+        _candle_pace_lock = asyncio.Lock()
+    for attempt in range(2):
+        async with _candle_pace_lock:
+            await asyncio.sleep(max(0, .15 - (time.monotonic() - _candle_last_request)))
+            _candle_last_request = time.monotonic()
+        try:
+            return await _get(path, **params)
+        except MarketError as exc:
+            if attempt or not any(x in str(exc).lower() for x in ("429", "50011", "rate limit", "too many")):
+                raise
+            await asyncio.sleep(2.2)
+
+
 async def _close_on(inst, day):
-    """Schlusskurs eines OKX-Paars an einem UTC-Tag, oder None."""
+    """Exact UTC-day close; never substitute a candle from another day."""
+    import asyncio
     from datetime import datetime, timezone
     start = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
     start_ms = int(start.timestamp() * 1000)
-    after = start_ms + 86400000
     today = day == datetime.now(timezone.utc).date().isoformat()
-    try:
-        data = await _get("/api/v5/market/candles" if today else "/api/v5/market/history-candles",
-                          instId=inst, bar="1Dutc", after=str(after), limit="1")
-        for candle in data or ():
-            if len(candle) < 9 or int(candle[0]) != start_ms:
-                continue
-            if not today and str(candle[8]) != "1":
-                continue
-            close = D(candle[4])
-            if close.is_finite() and close > 0:
-                return close
-    except (MarketError, ValueError, TypeError, ArithmeticError):
-        pass
-    return None
+    after = start_ms + 86400000
+    lock = _candle_locks.setdefault(inst, asyncio.Lock())
+    async with lock:
+        key = (inst, start_ms)
+        if not today and key in _candle_cache:
+            return _candle_cache[key]
+        try:
+            data = await _paced_candles("/api/v5/market/candles" if today else "/api/v5/market/history-candles",
+                                        instId=inst, bar="1Dutc", after=str(after), limit="2" if today else "100")
+            result = None
+            for candle in data or ():
+                try:
+                    if len(candle) < 9:
+                        continue
+                    ts = int(candle[0])
+                    if ts % 86400000 or not start_ms - 99*86400000 <= ts <= start_ms:
+                        continue
+                    close = D(candle[4])
+                    if not close.is_finite() or close <= 0:
+                        continue
+                    if str(candle[8]) == "1" and ts < int(datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()*1000):
+                        _candle_cache[(inst, ts)] = close
+                    if ts == start_ms and (today or str(candle[8]) == "1"):
+                        result = close
+                except (ValueError, TypeError, ArithmeticError):
+                    continue
+            return result
+        except MarketError:
+            return None
 
 
 async def eur_rate_on(asset, day):

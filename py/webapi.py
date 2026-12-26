@@ -339,6 +339,12 @@ async def _route_get(path, query, conn):
 
 
 async def _route_post(path, body, conn):
+    if path == "/api/retry-rates":
+        # Only failed requests are removed, not confirmed prices or transactions.
+        conn.execute("DELETE FROM price_cache WHERE source IN ('miss', 'miss-v3')")
+        conn.commit()
+        return await TAX.build_report(conn, fetcher=MK.eur_rate_on)
+
     if path == "/api/preview":
         return analyse_csv(body.get("text", ""))
 

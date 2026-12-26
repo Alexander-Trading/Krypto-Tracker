@@ -897,7 +897,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-26.1";
+const APP_BUILD="2026-12-26.2";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -1800,8 +1800,7 @@ function taxPanel(){
   const nativeStr20 = Object.entries(y.par20.native||{})
     .map(([a,v])=>`${nfx(v)} ${esc(a)}`).join(" + ");
   const partialUnpriced20 = !y.par20.allUnpriced && y.par20.unpriced > 0
-    ? `<div class="tx-hint" style="margin-top:8px;color:var(--a22)">${y.par20.unpriced} von ${
-        y.par20.count} Buchungen ohne Kurs - Ergebnis ggf. unvollständig.</div>` : "";
+    ? `<div class="tx-hint" style="margin-top:8px;color:var(--a22)">${y.par20.unpriced} Buchungszeilen ohne Kurs – Ergebnis unvollständig.</div>` : "";
 
   let card20;
   if(y.par20.allUnpriced){
@@ -1833,7 +1832,8 @@ function taxPanel(){
         :`steuerpflichtig für ${YEAR}: 0 €`}</div>`:""}
       <div class="fg-bar"><i style="width:${pctPausch}%"></i></div>
       <div class="tx-hint">${
-        r20===0 ? "Keine Termingeschäfte mit Ergebnis in diesem Jahr."
+        y.par20.unpriced>0 ? "Vorläufiges Ergebnis – fehlende Kurse zuerst ergänzen."
+        : r20===0 ? "Keine Termingeschäfte mit Ergebnis in diesem Jahr."
         : r20<0 ? "Echter Verlust des Jahres - kein Verlustvortrag oder Sparerpauschbetrag nötig."
         : afterPausch>0 ? `Sparerpauschbetrag von ${eur(SPARERPAUSCHBETRAG)} ausgeschöpft. Steuerpflichtig: ${eur(afterPausch)}.`
         : `${eur(usedPausch)} von ${eur(SPARERPAUSCHBETRAG)} Sparerpauschbetrag genutzt. Steuerpflichtig für ${YEAR}: 0 €.`}</div>
@@ -1875,8 +1875,7 @@ function taxPanel(){
             c22in>0?" – der Verlustvortrag bleibt unverbraucht":""}.`}</div>
     ${remainingCarryNote(c22)}
     ${!y.par22.allUnpriced && y.par22.unpriced > 0 ? `<div class="tx-hint"
-      style="margin-top:8px;color:var(--a22)">${y.par22.unpriced} von ${y.par22.count}
-      Buchungen ohne Kurs - Ergebnis ggf. unvollständig.</div>` : ""}
+      style="margin-top:8px;color:var(--a22)">${y.par22.unpriced} Buchungszeilen ohne Kurs – Ergebnis unvollständig.</div>` : ""}
     <div class="tx-hint" style="margin-top:8px;color:var(--faint)">
       ${y.par22.count} Buchungen</div>
   </div>`;
@@ -2102,7 +2101,8 @@ function taxPanel(){
     ).join("")}</div>`:""}
     ${blockers.length?`<div class="card" style="margin-bottom:12px">
       <div class="warn" style="margin:14px 20px"><b>Report noch nicht belastbar</b>
-        ${blockers.map(esc).join("<br>")}</div></div>`:""}
+        ${blockers.map(esc).join("<br>")}
+        ${TAXR.missingRatesCount?`<div style="margin-top:12px"><button class="act" id="retryRates">Fehlende Kurse erneut laden</button></div>`:""}</div></div>`:""}
     ${(TAXR.notes||[]).length?`<div class="note" style="padding:0 20px 12px">${
       TAXR.notes.map(esc).join("<br>")}</div>`:""}
     <div class="taxgrid">${card23}${card20}${card22}</div>
@@ -2541,6 +2541,11 @@ function managePosAutoRefresh(){
 function wireTax(){
   document.querySelectorAll(".ychip").forEach(c=>c.onclick=()=>{YEAR=+c.dataset.y;render();});
   wireStatements();
+  if($("#retryRates")) $("#retryRates").onclick=async()=>{
+    const btn=$("#retryRates"); btn.disabled=true; btn.textContent="Lade Kurse …";
+    try{ TAXR=await api("/api/retry-rates",{}); if(TAB==="tax") render(); }
+    catch(e){alert("Kursabruf fehlgeschlagen: "+(e.message||e));btn.disabled=false;btn.textContent="Fehlende Kurse erneut laden";}
+  };
   document.querySelectorAll(".taxcard[data-b]").forEach(card=>{
     if(!card.querySelector(".tx-more"))
       card.insertAdjacentHTML("beforeend", `<div class="tx-more">Buchungen anzeigen ›</div>`);

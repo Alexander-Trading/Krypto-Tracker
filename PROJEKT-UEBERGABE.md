@@ -191,3 +191,8 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
 - Gebührenrückvergütungen mit positivem Vorzeichen werden nicht als zusätzliche Kosten gerechnet. Futures-Funding und Gebühren einer abgeschlossenen Position wandern nicht in eine neue vollständige Position. Short-Abstand wird richtungsabhängig berechnet; Liquidationsspanne verwendet den näheren Grenzwert.
 - `python3 tests/test_audit_2026.py` ergänzt die bestehenden Backend-, Regressions- und Render-Tests. Der alte Code-Stand bleibt auf `backup/vor-steuer-audit-2026-12-26`.
 - Offen: steuerfachliche Einzelfallprüfung (Earn/Staking, Vertragsart von Derivaten, Verlustrücktrag, externe Einkünfte), Abgleich realer Originaldateien einschließlich Positionsmargin, vollständige Überprüfung älterer Imports. Kein automatischer Umbau ungeklärter Transaktionen. Vor Reimport lokale DB sichern. Keine persönlichen Daten ins Repo.
+
+## Kursabruf-Nachbesserung (Build 2026-12-26.2)
+- Historische UTC-Kerzen paketweise (100 Tage), je Instrument wiederverwendet, neueste Tage zuerst. Anfragen gedrosselt; Rate-Limit-Fehler einmal wiederholen. Keine fremden Tageskurse verwenden.
+- Alte Fehlversuche (`miss`) werden ignoriert. Neue Fehlversuche nur fünf Minuten merken (`miss-v3`); im Steuer-Tab „Fehlende Kurse erneut laden“ löscht nur Fehlversuche, keine Buchungen oder validierten Kurse.
+- Teilwerte ausdrücklich als vorläufig markiert. Tatsächlicher Erfolg des erneuten OKX-Abrufs auf dem Gerät ist weiterhin zu kontrollieren.

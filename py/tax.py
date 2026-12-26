@@ -182,7 +182,7 @@ def day_of(ts):
 def cached_rate(conn, asset, day):
     row = conn.execute(
         "SELECT eur_price FROM price_cache WHERE asset = ? AND day = ? "
-        "AND source NOT IN ('miss', 'okx') ORDER BY fetched_at DESC LIMIT 1", (asset, day)).fetchone()
+        "AND source NOT IN ('miss', 'miss-v3', 'okx') ORDER BY fetched_at DESC LIMIT 1", (asset, day)).fetchone()
     if row:
         v = L.D(row["eur_price"])
         if v.is_finite() and v > 0:
@@ -190,11 +190,11 @@ def cached_rate(conn, asset, day):
     return None
 
 
-def recent_miss(conn, asset, day, hours=24):
+def recent_miss(conn, asset, day, hours=5/60):
     """Hat OKX fuer dieses Paar vor kurzem keinen Kurs geliefert? Dann nicht
     bei jedem App-Start erneut fragen (kostet auf dem iPhone Sekunden)."""
     row = conn.execute(
-        "SELECT fetched_at FROM price_cache WHERE asset = ? AND day = ? AND source = 'miss'",
+        "SELECT fetched_at FROM price_cache WHERE asset = ? AND day = ? AND source = 'miss-v3'",
         (asset, day)).fetchone()
     if not row:
         return False
@@ -208,7 +208,7 @@ def recent_miss(conn, asset, day, hours=24):
 def store_miss(conn, asset, day):
     conn.execute(
         """INSERT OR REPLACE INTO price_cache (asset, day, eur_price, source, fetched_at)
-           VALUES (?, ?, '', 'miss', ?)""", (asset, day, L.now_utc()))
+           VALUES (?, ?, '', 'miss-v3', ?)""", (asset, day, L.now_utc()))
 
 
 def store_rate(conn, asset, day, price, source):
@@ -296,6 +296,8 @@ async def build_rate_lookup(conn, assets, days, fetcher=None, pairs=None, until=
                         return (a, d), await raw_fetcher(a, d)
                     except Exception:
                         return (a, d), None
+            # Newest first lets one 100-day page cover many older dates.
+            need.sort(key=lambda pair: pair[1], reverse=True)
             got = dict(await asyncio.gather(*(one(a, d) for a, d in need)))
             for (a, d), v in got.items():
                 if v is None and d != today:
