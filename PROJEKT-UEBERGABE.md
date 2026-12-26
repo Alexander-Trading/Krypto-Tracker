@@ -182,3 +182,12 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
   an Python, Steuerrechnungen, Importlogik oder der lokalen Datenbank.
 - `node tests/test_midnight_render.js` prüft die tatsächlichen JS-Renderfunktionen
   mit synthetischen Zahlen (inkl. fehlender Kurse, Allokationsgruppen und leerem Bestand).
+
+## Steuer- und Datenprüfung (Build 2026-12-26.1)
+- Historische OKX-Tageskerzen: UTC+0 (`1Dutc`), Zeitstempel und Abschlussstatus werden geprüft. Alte Cache-Einträge mit Quelle `okx` bleiben zum Nachvollziehen erhalten, werden aber nicht mehr benutzt; neue Quelle `okx-utc-v2`. Kurse können nach Update neu geladen werden und Ergebnisse sich ändern.
+- Spot-Order-Teildateien werden anhand der OKX-Zeilen-ID zusammengeführt. Identische Zeilen bleiben idempotent. Alte lückenhafte Spot-Order-Importe mit vollständigen Originaldateien erneut importieren. Mehrdeutige einseitige bzw. tagesübergreifende Rohdaten blockieren den Steuerreport; keine erfundene Gegenbuchung.
+- Unbestätigte Krypto-Ein-/Auszahlungen und Abweichungen zwischen Buchungsbestand und FIFO je Wallet blockieren den Steuerexport. Unter Prüfen kann eine Einzahlung mit ursprünglichem Datum und gesamten EUR-Kosten erfasst werden (ein Anschaffungslot je Einzahlung), oder als Umbuchung zugeordnet werden. Bei mehreren ursprünglichen Lots müssen die Buchungen entsprechend aufgeteilt werden.
+- Trezor-CSV: fehlerhafte Zeilen verhindern den gesamten Import; bei bestehenden Wallet-Abgängen müssen frühere Anschaffungslots, auch schon verkaufte, in der Datei erhalten bleiben. Kein Löschen der historischen Basis durch Restbestand-CSV.
+- Gebührenrückvergütungen mit positivem Vorzeichen werden nicht als zusätzliche Kosten gerechnet. Futures-Funding und Gebühren einer abgeschlossenen Position wandern nicht in eine neue vollständige Position. Short-Abstand wird richtungsabhängig berechnet; Liquidationsspanne verwendet den näheren Grenzwert.
+- `python3 tests/test_audit_2026.py` ergänzt die bestehenden Backend-, Regressions- und Render-Tests. Der alte Code-Stand bleibt auf `backup/vor-steuer-audit-2026-12-26`.
+- Offen: steuerfachliche Einzelfallprüfung (Earn/Staking, Vertragsart von Derivaten, Verlustrücktrag, externe Einkünfte), Abgleich realer Originaldateien einschließlich Positionsmargin, vollständige Überprüfung älterer Imports. Kein automatischer Umbau ungeklärter Transaktionen. Vor Reimport lokale DB sichern. Keine persönlichen Daten ins Repo.

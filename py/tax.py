@@ -182,8 +182,12 @@ def day_of(ts):
 def cached_rate(conn, asset, day):
     row = conn.execute(
         "SELECT eur_price FROM price_cache WHERE asset = ? AND day = ? "
-        "AND source != 'miss' LIMIT 1", (asset, day)).fetchone()
-    return L.D(row["eur_price"]) if row else None
+        "AND source NOT IN ('miss', 'okx') ORDER BY fetched_at DESC LIMIT 1", (asset, day)).fetchone()
+    if row:
+        v = L.D(row["eur_price"])
+        if v.is_finite() and v > 0:
+            return v
+    return None
 
 
 def recent_miss(conn, asset, day, hours=24):
@@ -369,7 +373,7 @@ async def build_rate_lookup(conn, assets, days, fetcher=None, pairs=None, until=
                     r = None
                 if r is not None:
                     table[key] = L.D(r)
-                    store_rate(conn, asset, day, L.D(r), "okx")
+                    store_rate(conn, asset, day, L.D(r), "okx-utc-v2")
                     sources[asset] = "OKX-Tageskurs"
                     continue
 
@@ -440,14 +444,16 @@ def _trade_eur(t, entries):
     if t["tx_type"] != "trade_spot":
         return {}
     prin = [e for e in entries if e["kind"] == "principal" and L.D(e["amount"]) != 0]
-    eur = [e for e in prin if e["asset"] == BASE]
-    other = [e for e in prin if e["asset"] != BASE]
-    if len(eur) != 1 or len(other) != 1:
+    sums = {}
+    for e in prin:
+        sums[e["asset"]] = sums.get(e["asset"], Decimal(0)) + L.D(e["amount"])
+    if len(sums) != 2 or BASE not in sums:
         return {}
-    a_eur, a_oth = L.D(eur[0]["amount"]), L.D(other[0]["amount"])
-    if (a_eur < 0) == (a_oth < 0):          # beides Ab- oder Zugang: kein Tausch
+    asset = next(a for a in sums if a != BASE)
+    a_eur, a_oth = sums[BASE], sums[asset]
+    if not a_eur or not a_oth or (a_eur < 0) == (a_oth < 0):
         return {}
-    return {other[0]["asset"]: abs(a_eur)}
+    return {asset: abs(a_eur)}
 
 
 def build_lots(conn, table, until=None):
@@ -482,6 +488,8 @@ def build_lots(conn, table, until=None):
         (utc_cutoff(until) if until else "9999",)).fetchall()
     by_id = {t["id"]: t for t in rows}
     xfer = _wallet_transfers(conn)
+    mode_row = conn.execute("SELECT value FROM app_state WHERE key='flow_modes'").fetchone()
+    flow_modes = json.loads(mode_row["value"]) if mode_row else {}
     done = set()
 
     transferred_out = []   # Auszahlungen auf eigene Wallets (keine Veraeusserung)
@@ -572,7 +580,7 @@ def build_lots(conn, table, until=None):
                         f"Kein EUR-Kurs für die Gebühr in {e['asset']} am {day} – "
                         "Gebühr mindert den Gewinn nicht.")
                 else:
-                    fee_eur += v
+                    fee_eur += v if L.D(e["amount"]) < 0 else -v
         fee_on_sale = fee_eur if principal_out else Decimal(0)
         fee_on_buy = fee_eur if (fee_eur and not principal_out and principal_in) else Decimal(0)
 
@@ -593,7 +601,9 @@ def build_lots(conn, table, until=None):
             if amt > 0 and e["eur_value"] not in (None, ""):
                 eur = L.D(e["eur_value"])
             elif e["kind"] == "principal" and asset in actual:
-                eur = actual[asset]
+                total_qty = sum((abs(L.D(x["amount"])) for x in entries
+                                 if x["kind"] == "principal" and x["asset"] == asset), Decimal(0))
+                eur = actual[asset] * abs(amt) / total_qty
             else:
                 eur = to_eur(table, asset, day, abs(amt))
 
@@ -605,10 +615,13 @@ def build_lots(conn, table, until=None):
                         "ohne Kostenbasis erfasst.")
                 elif fee_on_buy and e["kind"] == "principal":
                     eur += fee_on_buy / len(principal_in)
-                lots.setdefault((wallet, asset), deque()).append({
-                    "qty": amt, "cost_eur": eur, "day": lday,
-                    "ts": t["ts_utc"], "note": t["note"],
-                    "account": t["account"], "wallet": wallet})
+                mode = flow_modes.get(str(t["id"]), {})
+                acquired = mode.get("acquired") if (t["tx_type"] == "deposit" and
+                            e["kind"] == "principal" and mode.get("mode") == "external_cost") else None
+                lot = {"qty": amt, "cost_eur": eur, "day": acquired or lday,
+                       "ts": acquired + "T00:00:00Z" if acquired else t["ts_utc"],
+                       "note": t["note"], "account": t["account"], "wallet": wallet}
+                _insert_lot(lots.setdefault((wallet, asset), deque()), lot)
             else:
                 # Abgang: Lots der eigenen Wallet in FIFO-Reihenfolge verbrauchen
                 need = -amt
@@ -1005,6 +1018,43 @@ async def build_report(conn, fetcher=None, until=None):
         "SELECT COUNT(*) FROM transactions WHERE tax_bucket = 'unknown' AND ts_utc < ?",
         (utc_cutoff(until) if until else "9999",)).fetchone()[0]
 
+    import checks as CHK
+    for f in CHK.flows(conn):
+        if (not until or de_day(f["ts"]) <= until) and not f["confirmed"]:
+            warn.append(f"Krypto-Ein-/Auszahlung am {de_day(f['ts'])} (Buchung {f['id']}) "
+                        "noch nicht bestätigt. Bitte unter Prüfen zuordnen.")
+    ledger = {}
+    for r in conn.execute(
+        """SELECT t.account, e.asset, e.amount FROM entries e JOIN transactions t
+           ON t.id=e.transaction_id WHERE e.asset != 'EUR' AND t.ts_utc < ?""",
+        (utc_cutoff(until) if until else "9999",)):
+        k = (wallet_of(r["account"]), r["asset"])
+        ledger[k] = ledger.get(k, Decimal(0)) + L.D(r["amount"])
+    fifo = {}
+    for lot in open_lots:
+        k = (lot["wallet"], lot["asset"])
+        fifo[k] = fifo.get(k, Decimal(0)) + lot["qty"]
+    for k in sorted(ledger.keys() | fifo.keys()):
+        if abs(ledger.get(k, Decimal(0)) - fifo.get(k, Decimal(0))) > CHK.TOL:
+            warn.append(f"Bestand stimmt nicht mit FIFO überein: {k[0]} / {k[1]} "
+                        f"(Ledger {ledger.get(k, 0)}, FIFO {fifo.get(k, 0)}). "
+                        "Fehlende Buchung oder fehlerhafte Umbuchung prüfen.")
+    # Raw Spot rows spanning calendar days cannot safely use a single date.
+    for t in conn.execute("""SELECT id, raw FROM transactions WHERE tx_type='trade_spot'
+                             AND raw IS NOT NULL AND ts_utc < ?""",
+                          (utc_cutoff(until) if until else "9999",)):
+        raw = json.loads(t["raw"])
+        if not isinstance(raw, dict):
+            continue
+        legs = raw.get("legs") or []
+        # Legacy imports also need a check, even before reimport.
+        values = [L.D(leg.get("Balance Change")) for leg in legs]
+        utc_days = {de_day(leg["_utc"]) for leg in legs if leg.get("_utc")}
+        if raw.get("spotAmbiguous") or (legs and
+                (not any(v > 0 for v in values) or not any(v < 0 for v in values)
+                 or len(utc_days) > 1 or len({str(leg.get("Time",""))[:10] for leg in legs}) > 1)):
+            warn.append(f"Spot-Buchung {t['id']} enthält unvollständige oder tagesübergreifende "
+                        "Order-Daten. Originalexport prüfen und ggf. einzeln buchen.")
     return dec2str({
         "years": out_years,
         "openLots": open_lots,
@@ -1083,7 +1133,8 @@ def methodology():
         "Steuerjahr nach deutscher Zeit (MEZ/MESZ). EUR-Tageskurse je UTC-Tag.",
         "Kurse: Bei Käufen und Verkäufen gegen EUR der tatsächlich gezahlte bzw. "
         "erhaltene EUR-Betrag. Sonst EUR-Tageskurs der OKX-Public-API (bzw. der Kurs "
-        "eines eigenen EUR-Umtauschs am selben Tag). Wallet-Bestände mit dem "
+        "eines eigenen EUR-Umtauschs am selben Tag). Tageskerzen UTC+0; Datum und "
+        "Abschlussstatus geprüft. Wallet-Bestände mit dem "
         "tatsächlich gezahlten Einstandswert.",
         "Tausch Krypto gegen Krypto ist eine Veräußerung; in Krypto gezahlte Gebühren "
         "und Funding sind Veräußerungen der hingegebenen Kryptowerte (§ 23 EStG).",

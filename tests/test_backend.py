@@ -73,7 +73,9 @@ async def main():
            "28.10.2021;btc;0,5;\"18.933,72\";Kraken\n"
            "2099-01-01;BTC;1;1;x\n2022-01-01;BTC;abc;1;x\n2022-01-01;EUR;1;1;x\n")
     r3 = IMP.import_wallet_lots(c2, bad, "bad.csv")
-    assert r3["imported"] == 1 and len(r3["problems"]) == 3
+    assert r3["imported"] == 0 and len(r3["problems"]) == 3
+    assert c2.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 0
+    assert IMP.import_wallet_lots(c2, "\n".join(bad.splitlines()[:2])+"\n")["imported"] == 1
     row = c2.execute("SELECT amount, eur_value FROM entries").fetchone()
     assert (row["amount"], row["eur_value"]) == ("0.5", "18933.72")
 

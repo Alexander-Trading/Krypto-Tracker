@@ -364,7 +364,8 @@ async def _route_post(path, body, conn):
                 o = old.get(p["instrument"])
                 if p.get("partial") and o and L.D(o.get("contracts") or 0) == L.D(p["contracts"]):
                     p["avg_entry"] = o["avg_entry"]
-                if o and "manual_margin_adjust" in o and o.get("side") == p.get("side"):
+                if (o and "manual_margin_adjust" in o and o.get("side") == p.get("side")
+                        and (not o.get("cycleStart") or o.get("cycleStart") == p.get("cycleStart"))):
                     p["manual_margin_adjust"] = o["manual_margin_adjust"]
             set_state(conn, "positions", ps)
             result["positions"] = ps
@@ -419,7 +420,7 @@ async def _route_post(path, body, conn):
         return CHK.overview(conn)
 
     if path == "/api/flow-mode":
-        CHK.set_flow_mode(conn, int(body["id"]), body["mode"])
+        CHK.set_flow_mode(conn, int(body["id"]), body["mode"], body.get("acquired"), body.get("cost"))
         return {"ok": True, "overview": CHK.overview(conn), "state": build_state(conn)}
 
     if path == "/api/simulate":

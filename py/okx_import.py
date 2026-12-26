@@ -218,27 +218,76 @@ def import_trading(conn, rows, meta, source, notes=None):
     spot_groups = {}
     for r in rows:
         if (r.get("Trade Type") or "").strip() == "Spot":
-            spot_groups.setdefault(r["Order id"], []).append(r)
+            spot_groups.setdefault(r["Order id"] or ("missing-id-"+str(r["id"])), []).append(r)
 
     for order_id, legs in spot_groups.items():
-        entries = [L.Entry(leg["Balance Unit"], L.D(leg["Balance Change"]))
-                   for leg in legs if L.D(leg["Balance Change"]) != 0]
+        # Merge by immutable OKX row ID, not only Order ID: later files can
+        # contain new fills of an order already partly imported.
+        ext = f"spot-{order_id}"
+        old = conn.execute("SELECT id, ts_utc, raw FROM transactions WHERE source=? AND external_id=?",
+                           (source, ext)).fetchone()
+        merged = {}
+        if old:
+            prior = json.loads(old["raw"] or "{}").get("legs", [])
+            if not prior:
+                if notes is not None:
+                    notes.append(f"Spot-Order {order_id}: vorhandene Buchung ohne Rohdaten; bitte manuell prüfen.")
+                skipped += 1
+                continue
+            # Legacy raw legs lack UTC timestamps. Recover the offset from
+            # the first leg (the timestamp stored by the original importer).
+            legacy_offset = (datetime.fromisoformat(prior[0]["Time"]) -
+                             datetime.fromisoformat(old["ts_utc"].rstrip("Z")))
+            for leg in prior:
+                leg = dict(leg)
+                leg["_utc"] = leg.get("_utc") or to_utc(leg["Time"], legacy_offset)
+                merged[str(leg["id"])] = leg
+        fresh = 0
         for leg in legs:
-            if L.D(leg["Fee"]) != 0:
-                entries.append(L.Entry(leg["Fee Unit"], L.D(leg["Fee"]), "fee"))
+            key = str(leg["id"])
+            if key not in merged:
+                leg = dict(leg)
+                leg["_utc"] = to_utc(leg["Time"], off)
+                merged[key] = leg
+                fresh += 1
+        if not fresh:
+            skipped += 1
+            continue
+        legs = sorted(merged.values(), key=lambda leg: (leg["_utc"], str(leg["id"])))
+        amounts = {}
+        for leg in legs:
+            for asset, kind, value in ((leg["Balance Unit"], "principal", L.D(leg["Balance Change"])),
+                                       (leg["Fee Unit"], "fee", L.D(leg["Fee"]))):
+                if value:
+                    k = (asset, kind)
+                    amounts[k] = amounts.get(k, Decimal(0)) + value
+        entries = [L.Entry(a, value, k) for (a, k), value in amounts.items() if value]
         if not entries:
             continue
-
+        principal = [e.amount for e in entries if e.kind == "principal"]
+        ambiguous = (not any(x > 0 for x in principal) or not any(x < 0 for x in principal)
+                     or len({leg["_utc"][:10] for leg in legs}) > 1
+                     or order_id.startswith("missing-id-"))
         first = legs[0]
+        raw = {"legs": legs, "spotAmbiguous": ambiguous}
         tx = L.Transaction(
-            ts_utc=to_utc(first["Time"], off),
-            tx_type="trade_spot", account="trading", tax_bucket="par23",
-            source=source, external_id=f"spot-{order_id}",
+            ts_utc=first["_utc"], tx_type="trade_spot", account="trading", tax_bucket="par23",
+            source=source, external_id=ext,
             note=f"{first['Symbol']} @ {first['Filled Price']}",
-            raw={"legs": legs},
-            entries=entries,
-        )
-        if L.add_transaction(conn, tx) is not None:
+            raw=raw, entries=entries)
+        if old:
+            tx.validate()
+            with conn:
+                conn.execute("UPDATE transactions SET ts_utc=?, raw=? WHERE id=?",
+                             (tx.ts_utc, json.dumps(raw, ensure_ascii=False), old["id"]))
+                conn.execute("DELETE FROM entries WHERE transaction_id=?", (old["id"],))
+                conn.executemany("""INSERT INTO entries(transaction_id,asset,amount,kind)
+                                    VALUES(?,?,?,?)""",
+                                 [(old["id"], e.asset, L.dstr(e.amount), e.kind) for e in entries])
+            if notes is not None:
+                notes.append(f"Spot-Order {order_id}: {fresh} weitere Zeile(n) ergänzt.")
+            added += 1
+        elif L.add_transaction(conn, tx) is not None:
             added += 1
         else:
             skipped += 1
@@ -423,6 +472,7 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
                          if (v := _parse_trading_unit(r.get("Trading Unit"))) is not None), None)
         inst_ct_val = from_csv if from_csv is not None else ct_val_map.get(inst, ct_val)
         contracts = avg_entry = margin = Decimal(0)
+        cycle_start = None
         for r in opens:
             side = Decimal(1) if r["Action"].strip() == "Buy" else Decimal(-1)
             delta = side * abs(L.D(r["Amount"]))
@@ -430,6 +480,9 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
                 continue
             price = L.D(r["Filled Price"])
             new = contracts + delta
+            if not contracts:
+                cycle_start = order(r)
+                margin = Decimal(0)
             if not contracts or contracts * delta > 0:
                 avg_entry = (abs(contracts) * avg_entry + abs(delta) * price) / abs(new)
             elif new == 0:
@@ -437,6 +490,11 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
             elif new * contracts < 0:
                 # Richtungswechsel: nur der überstehende Trade eröffnet die neue Position.
                 avg_entry = price
+                cycle_start = order(r)
+                # A reversal closes the old position and opens a new one.
+                # Position Balance, if supplied, is the new margin.
+                if (r.get("Position Balance") or "").strip():
+                    margin = L.D(r["Position Balance"]) - L.D(r["Position Change"])
             # Reine Teilschließung verändert den Einstand der Restposition nicht.
             contracts = new
             margin += L.D(r["Position Change"])
@@ -473,9 +531,10 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
         if contracts == 0:
             continue  # glattgestellt, keine offene Position mehr
 
-        funding = sum((L.D(r["PnL"]) for r in fut
+        current = fut if partial or cycle_start is None else [r for r in fut if order(r) >= cycle_start]
+        funding = sum((L.D(r["PnL"]) for r in current
                        if "Funding fee" in r["Action"]), Decimal(0))
-        fees = sum((L.D(r["Fee"]) for r in fut), Decimal(0))
+        fees = sum((L.D(r["Fee"]) for r in current), Decimal(0))
         size = contracts * inst_ct_val
         latest = max(fut, key=order)
         if partial and (latest.get("Position Balance") or "").strip():
@@ -502,6 +561,7 @@ def derive_positions(rows, meta, ct_val=DEFAULT_CT_VAL, ct_val_map=None):
             "partial": partial,
             "settle_ccy": latest["Fee Unit"] or "USDC",
             "as_of": to_utc(latest["Time"], meta["tz_offset"]),
+            "cycleStart": (to_utc(cycle_start[0], meta["tz_offset"]) + "#" + cycle_start[2]) if cycle_start else None,
         })
 
     return sorted(out, key=lambda p: p["instrument"])
@@ -669,7 +729,8 @@ def _lot_number(raw):
     elif "," in t:
         t = t.replace(",", ".")
     try:
-        return Decimal(t)
+        v = Decimal(t)
+        return v if v.is_finite() else None
     except Exception:
         return None
 
@@ -771,7 +832,7 @@ def import_wallet_lots(conn, text, filename="bestand.csv"):
     Von Hand angelegte Buchungen und OKX-Importe bleiben unberuehrt."""
     lots, problems = parse_wallet_lots(text)
     existing = conn.execute("SELECT COUNT(*) FROM transactions WHERE source = ?", (WALLET_SOURCE,)).fetchone()[0]
-    if not lots or (problems and existing):
+    if not lots or problems:
         return {
             "kind": "wallet", "timezone": None, "rowsRead": len(lots) + len(problems),
             "imported": 0, "skipped": len(lots) + len(problems), "replaced": 0,
@@ -780,6 +841,26 @@ def import_wallet_lots(conn, text, filename="bestand.csv"):
                          "Der bisherige Bestand wurde nicht verändert."],
         }
 
+    # A snapshot of remaining holdings must not erase acquisition lots used
+    # by recorded historical sales or transfers. Ask for the full buy history.
+    has_spends = conn.execute("""SELECT 1 FROM transactions t JOIN entries e
+                                ON t.id=e.transaction_id WHERE t.account='wallet'
+                                AND t.source != ? AND CAST(e.amount AS REAL)<0 LIMIT 1""",
+                              (WALLET_SOURCE,)).fetchone()
+    if existing and has_spends:
+        from collections import Counter
+        old_lots = Counter((r["ts_utc"][:10], r["asset"], L.D(r["amount"]), L.D(r["eur_value"]))
+                           for r in conn.execute("""SELECT t.ts_utc,e.asset,e.amount,e.eur_value
+                              FROM transactions t JOIN entries e ON t.id=e.transaction_id
+                              WHERE t.source=?""", (WALLET_SOURCE,)))
+        new_lots = Counter((x["date"], x["asset"], x["qty"], x["cost"]) for x in lots)
+        if old_lots - new_lots:
+            return {"kind":"wallet", "timezone":None, "rowsRead":len(lots),
+                    "imported":0,"skipped":len(lots),"replaced":0,"problems":[],
+                    "unknown":[],"positions":[],
+                    "warnings":["Import abgebrochen: In der Trezor-Historie gibt es Abgänge. "
+                                "Bitte alle bisherigen Anschaffungslots einschließlich bereits "
+                                "verkaufter Coins in der CSV behalten. Bestand unverändert."]}
     replaced = L.delete_by_source(conn, WALLET_SOURCE)
 
     seen = {}

@@ -31,6 +31,7 @@ const result = vm.runInContext(`
   TAXR={years:[{year:2026,par20:{result:"3000"},par23:{gain:"5000"}}]};
   const filled = dash();
   const position = posCard(STATE.positions[0],MARKET[0]);
+  const shortPosition = posCard({...STATE.positions[0],side:"short"}, {markPrice:"100",liquidationPrice:"125"});
   const liqRange = posCard(STATE.positions[0],{liquidationRange:["43000","45000"]});
   const liqMissing = posCard(STATE.positions[0],null);
   const liqZero = posCard(STATE.positions[0],{liquidationPrice:"0"});
@@ -41,7 +42,7 @@ const result = vm.runInContext(`
   PF.blocked=false; MARKET=null;
   const unavailable=dash();
   STATE.hasData=false; const empty=dash();
-  ({filled,position,liqRange,liqMissing,liqZero,liqError,liqInvalid,blocked,unavailable,empty})
+  ({filled,position,shortPosition,liqRange,liqMissing,liqZero,liqError,liqInvalid,blocked,unavailable,empty})
 `,context);
 assert.match(result.filled,/class="hero premium-hero"/);
 assert.match(result.filled,/83\.500,00 €/);
@@ -68,6 +69,8 @@ assert.deepEqual(liqTile(result.liqRange),["43.000,00 – 45.000,00 USD","Gesch�
 assert.deepEqual(liqTile(result.liqZero),["0,00 USD","Kein positiver Preis (Näherung)"]);
 for (const html of [result.liqMissing,result.liqError,result.liqInvalid]) assert.deepEqual(liqTile(html),["–","Nicht berechenbar"]);
 assert.match(result.position,/Liquidation/);
+assert.match(result.shortPosition,/class="liqbig">25,00 %/);
+assert.doesNotMatch(result.shortPosition,/class="liqbig">-25,00 %/);
 assert.match(result.position,/data-margin-adjust="BTC-USDC-SWAP"/);
 assert.match(result.blocked,/Portfolio-Bewertung unvollständig/);
 assert.match(result.blocked,/TEST-COIN/);

@@ -65,7 +65,7 @@ def _entries(conn, tx_id):
 #              Bestands-CSV) wechseln nur das Konto
 
 WITHDRAWAL_MODES = {"csv", "carry", "third"}
-DEPOSIT_MODES = {"external", "carry"}
+DEPOSIT_MODES = {"external", "external_cost", "carry"}
 
 
 def flows(conn):
@@ -90,13 +90,14 @@ def flows(conn):
         mode = (m or {}).get("mode") or ("csv" if orig == "withdrawal" else "external")
         out.append({
             "id": t["id"], "ts": t["ts_utc"], "direction": orig,
-            "mode": mode, "note": t["note"],
+            "mode": mode, "confirmed": m is not None, "acquired": (m or {}).get("acquired"),
+            "cost": (m or {}).get("cost"), "note": t["note"],
             "entries": [{"asset": e["asset"], "amount": e["amount"]} for e in ents],
         })
     return out
 
 
-def set_flow_mode(conn, tx_id, mode):
+def set_flow_mode(conn, tx_id, mode, acquired=None, cost=None):
     t = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
     if not t:
         raise ValueError(f"Vorgang {tx_id} existiert nicht.")
@@ -108,6 +109,32 @@ def set_flow_mode(conn, tx_id, mode):
     allowed = WITHDRAWAL_MODES if orig == "withdrawal" else DEPOSIT_MODES
     if mode not in allowed:
         raise ValueError(f"Unbekannte Zuordnung: {mode}")
+
+    acquisition = {}
+    if mode == "external_cost":
+        from tax import de_day
+        from datetime import date
+        principal = [e for e in _entries(conn, tx_id) if e["kind"] == "principal"
+                     and e["asset"] != "EUR" and L.D(e["amount"]) > 0]
+        if len(principal) != 1:
+            raise ValueError("Kaufdaten können nur für eine einzelne Krypto-Einzahlung erfasst werden.")
+        try:
+            d = date.fromisoformat(acquired)
+            v = L.D(cost)
+            if cost in (None, "") or d.isoformat() > de_day(t["ts_utc"]) or not v.is_finite() or v < 0:
+                raise ValueError()
+        except (ValueError, TypeError, ArithmeticError):
+            raise ValueError("Bitte ursprüngliches Kaufdatum und gesamte EUR-Anschaffungskosten angeben.")
+        acquisition = {"acquired": d.isoformat(), "cost": L.dstr(v),
+                       "previousCost": rec.get("previousCost") if rec.get("mode") == "external_cost"
+                                       else principal[0]["eur_value"]}
+    if rec.get("mode") == "external_cost":
+        conn.execute("""UPDATE entries SET eur_value=? WHERE transaction_id=? AND kind='principal'
+                        AND asset!='EUR' AND CAST(amount AS REAL)>0""",
+                     (rec.get("previousCost"), tx_id))
+    if mode == "external_cost":
+        conn.execute("""UPDATE entries SET eur_value=? WHERE transaction_id=? AND kind='principal'
+                        AND asset!='EUR' AND CAST(amount AS REAL)>0""", (acquisition["cost"], tx_id))
 
     # Zuerst in den Ausgangszustand zuruecksetzen ...
     conn.execute("DELETE FROM transactions WHERE source = ? AND external_id = ?",
@@ -135,11 +162,8 @@ def set_flow_mode(conn, tx_id, mode):
     elif mode == "third":
         conn.execute("UPDATE transactions SET tax_bucket = 'par23' WHERE id = ?", (tx_id,))
 
-    default = "csv" if orig == "withdrawal" else "external"
-    if mode == default:
-        modes.pop(str(tx_id), None)
-    else:
-        modes[str(tx_id)] = {"mode": mode, "orig": orig}
+    # Auch die Standardoption muss ausdrücklich bestätigt sein.
+    modes[str(tx_id)] = {"mode": mode, "orig": orig, **acquisition}
     _set_state(conn, "flow_modes", modes)
     conn.commit()
 
@@ -408,16 +432,16 @@ def data_checks(conn):
 
     # 4) Krypto-Ein-/Auszahlungen, die noch auf Standard stehen.
     fl = flows(conn)
-    pending_w = [f for f in fl if f["direction"] == "withdrawal" and f["mode"] == "csv"]
-    pending_d = [f for f in fl if f["direction"] == "deposit" and f["mode"] == "external"]
+    pending_w = [f for f in fl if f["direction"] == "withdrawal" and not f["confirmed"]]
+    pending_d = [f for f in fl if f["direction"] == "deposit" and not f["confirmed"]]
     if pending_w or pending_d:
         issues.append({
             "items": [x for x in (_tx_detail(conn, f["id"]) for f in (pending_w + pending_d)[:50]) if x],
             "level": "info", "kind": "flows",
             "title": f"{len(pending_w) + len(pending_d)} Krypto-Ein-/Auszahlung(en) prüfen",
-            "detail": "Unten unter „Ein- und Auszahlungen“ festlegen, ob es Umbuchungen "
-                      "mit deiner Trezor sind. Standard: Auszahlung = Coins stehen in der "
-                      "Bestands-CSV; Einzahlung = Zugang von außen zum Tageskurs."})
+            "detail": "Unten unter „Ein- und Auszahlungen“ die Zuordnung ausdrücklich bestätigen. "
+                      "Einzahlung zum Tageskurs nur bestätigen, wenn dieser tatsächlich als "
+                      "Anschaffungskosten infrage kommt. Sonst ursprüngliche Kaufdaten klären."})
 
     unknown = L.unknown_count(conn)
     if unknown:

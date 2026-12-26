@@ -897,7 +897,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-19.1";
+const APP_BUILD="2026-12-26.1";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -1318,7 +1318,7 @@ function posCard(p, mk){
   const single = live && validLiq(mk.liquidationPrice) ? N(mk.liquidationPrice) : null;
   const range = live && Array.isArray(mk.liquidationRange) && mk.liquidationRange.length===2 && mk.liquidationRange.every(validLiq)
     ? mk.liquidationRange.map(N) : null;
-  const liq = single!=null ? single : (range?range[1]:null);
+  const liq = single!=null ? single : (range?range[p.side==="short"?0:1]:null);
   const liqValue = single!=null ? nf(single)+" USD" : range ? nf(range[0])+" – "+nf(range[1])+" USD" : "–";
   const liqSubtitle = single!=null ? (single===0?"Kein positiver Preis (Näherung)":"Berechnet (Näherung)")
     : range ? "Geschätzte Spanne" : "Nicht berechenbar";
@@ -1345,17 +1345,19 @@ function posCard(p, mk){
 
   let liqB="";
   if(liq){
-    const lo=liq*0.97, hi=Math.max(entry,mark||entry)*1.06;
+    const short = p.side==="short";
+    const lo=Math.min(liq,entry||liq,mark||liq)*0.97, hi=Math.max(liq,entry,mark||entry)*1.06;
     const at=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100));
-    const dist = mark ? (mark-liq)/mark*100 : null;
+    const gap = mark ? (short ? liq-mark : mark-liq) : null;
+    const dist = gap!=null ? gap/mark*100 : null;
     liqB=`<div class="liq"><div class="liqtop">
       <div><div class="tile-k">Liquidation${single!=null?"":" (geschätzt)"}</div>
         <div class="liqbig">${range&&single==null?nf(range[0])+" – "+nf(range[1]):nf(liq)}
         <span style="font-size:12px;color:var(--faint)">USD</span></div></div>
       ${dist!=null?`<div style="text-align:right"><div class="tile-k">Abstand</div>
         <div class="liqbig">${nf(dist)} %</div>
-        <div class="tile-s">${nf(mark-liq)} USD</div></div>`:""}</div>
-      <div class="liqtrack">
+        <div class="tile-s">${nf(gap)} USD</div></div>`:""}</div>
+      <div class="liqtrack"${short?' style="background:linear-gradient(90deg,var(--line-2),#8A6B4A 58%,var(--down))"':""}>
         <span class="pin l" style="left:${at(liq)}%"><span>Liquidation</span></span>
         <span class="pin e" style="left:${at(entry)}%"><span>Einstieg</span></span>
         ${mark?`<span class="pin n" style="left:${at(mark)}%"><span>jetzt</span></span>`:""}
@@ -1450,7 +1452,8 @@ const FLOW_OPTS = {
   withdrawal: [["csv","Auf Trezor – steht in Bestands-CSV"],
                ["carry","Auf Trezor – Kaufdaten übernehmen"],
                ["third","Zahlung an Dritte (Veräußerung)"]],
-  deposit:    [["external","Zugang von außen (Tageskurs)"],
+  deposit:    [["external","Erwerb am Einzahlungstag (Tageskurs)"],
+               ["external_cost","Ursprüngliches Kaufdatum und EUR-Kosten"],
                ["carry","Von Trezor – Kaufdaten übernehmen"]],
 };
 
@@ -1511,9 +1514,13 @@ function renderChecks(){
     ${fl.map(f=>`<div class="rvrow" data-flow="${f.id}"><div class="rvinfo">
       <div class="title">${f.direction==="withdrawal"?"Auszahlung von OKX":"Einzahlung zu OKX"}
         <span class="mono" style="color:var(--faint);font-size:11px">${dtm(f.ts)}</span></div>
-      <div class="note-s">${f.entries.map(e=>`${nfx(e.amount)} ${esc(e.asset)}`).join(" · ")}</div></div>
-      <div class="rvctl"><select class="flow-mode">${FLOW_OPTS[f.direction].map(([v,l])=>
-        `<option value="${v}" ${v===f.mode?"selected":""}>${l}</option>`).join("")}</select>
+      <div class="note-s">${f.entries.map(e=>`${nfx(e.amount)} ${esc(e.asset)}`).join(" · ")}
+      ${f.acquired?` · Kauf ${esc(f.acquired)} · ${eur(f.cost)}`:""}</div></div>
+      <div class="rvctl"><select class="flow-mode">
+        ${!f.confirmed?'<option value="" selected disabled>Bitte bestätigen …</option>':""}
+        ${FLOW_OPTS[f.direction].map(([v,l])=>
+        `<option value="${v}" ${f.confirmed&&v===f.mode?"selected":""}>${l}</option>`).join("")}</select>
+        ${f.mode==="external_cost"?'<button class="act flow-edit">Kaufdaten ändern</button>':""}
         <span class="carrysaved hidden">gespeichert</span></div></div>`).join("")}`
     : `<div class="empty" style="padding:28px 20px"><p>Keine Krypto-Ein- oder Auszahlungen bei OKX.</p></div>`;
 
@@ -1602,11 +1609,23 @@ function wireChecks(){
     sel.onchange = async ()=>{
       sel.disabled = true;
       try{
-        const r = await api("/api/flow-mode", {id: +row.dataset.flow, mode: sel.value});
+        const body = {id: +row.dataset.flow, mode: sel.value};
+        if(sel.value==="external_cost"){
+          const current=(CHKD.flows||[]).find(f=>f.id===body.id);
+          const acquired=prompt("Ursprüngliches Kaufdatum (JJJJ-MM-TT)",current?.acquired||"");
+          if(acquired===null){renderChecks();return;}
+          const cost=prompt("Gesamte ursprüngliche Anschaffungskosten dieser Einzahlung in EUR",current?.cost||"");
+          if(cost===null){renderChecks();return;}
+          body.acquired=acquired.trim();body.cost=numIn(cost);
+          if(!body.cost.trim()){renderChecks();return;}
+        }
+        const r = await api("/api/flow-mode", body);
         STATE = r.state; PF = TAXR = null; CHKD = r.overview;
         renderChecks(); refreshDerived();
-      }catch(e){ alert("Das hat nicht geklappt: " + (e.message||e)); sel.disabled = false; }
+      }catch(e){ alert("Das hat nicht geklappt: " + (e.message||e)); renderChecks(); }
     };
+    const edit = row.querySelector(".flow-edit");
+    if(edit) edit.onclick=sel.onchange;
   });
 }
 

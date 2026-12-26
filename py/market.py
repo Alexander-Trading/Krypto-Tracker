@@ -297,16 +297,23 @@ async def _close_on(inst, day):
     """Schlusskurs eines OKX-Paars an einem UTC-Tag, oder None."""
     from datetime import datetime, timezone
     start = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
-    after = int((start.timestamp() + 86400) * 1000)
+    start_ms = int(start.timestamp() * 1000)
+    after = start_ms + 86400000
+    today = day == datetime.now(timezone.utc).date().isoformat()
     try:
-        data = await _get("/api/v5/market/history-candles", instId=inst,
-                          bar="1D", after=str(after), limit="1")
-    except MarketError:
-        return None
-    if not data:
-        return None
-    close = D(data[0][4])
-    return close if close != 0 else None
+        data = await _get("/api/v5/market/candles" if today else "/api/v5/market/history-candles",
+                          instId=inst, bar="1Dutc", after=str(after), limit="1")
+        for candle in data or ():
+            if len(candle) < 9 or int(candle[0]) != start_ms:
+                continue
+            if not today and str(candle[8]) != "1":
+                continue
+            close = D(candle[4])
+            if close.is_finite() and close > 0:
+                return close
+    except (MarketError, ValueError, TypeError, ArithmeticError):
+        pass
+    return None
 
 
 async def eur_rate_on(asset, day):
@@ -465,8 +472,9 @@ async def snapshot(position, inst_id=None, inst_type=None):
         (", ".join(x for x in labels if x) + ": " + msg) if any(labels) else msg
         for msg, labels in grouped.items()]
 
-    liq_val = out.get("liquidationPrice") or (
-        out.get("liquidationRange") or [None])[0]
+    liq_val = out.get("liquidationPrice")
+    if liq_val is None and out.get("liquidationRange"):
+        liq_val = out["liquidationRange"][1 if side == "long" else 0]
     if mark and liq_val:
         liq_d = D(liq_val)
         gap = (mark - liq_d) if side == "long" else (liq_d - mark)
