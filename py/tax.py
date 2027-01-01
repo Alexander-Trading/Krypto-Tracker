@@ -870,7 +870,7 @@ BUCKET_LABELS = {
 }
 
 
-async def build_report(conn, fetcher=None, until=None):
+async def build_report(conn, fetcher=None, until=None, include_current_year=False):
     # Nur die Paare bewerten, die wirklich vorkommen - und nur dort, wo kein
     # fester Einstandswert (entries.eur_value) vorliegt. Bei einem Altbestand
     # mit Dutzenden Kaufterminen waeren sonst Hunderte Kursabrufe faellig.
@@ -901,12 +901,17 @@ async def build_report(conn, fetcher=None, until=None):
     p22, m22 = flat_bucket(conn, "par22", table, until)
     carry = get_loss_carryforward(conn)
 
+    from collections import Counter
+    tx_counts = Counter(year_of(r[0]) for r in conn.execute(
+        "SELECT ts_utc FROM transactions WHERE ts_utc < ?",
+        (utc_cutoff(until) if until else "9999",)))
+    # Calendar-based tax tab, without synthetic transactions. Historical
+    # cutoff reports must not accidentally include the present year.
+    current_year = year_of(L.now_utc()) if include_current_year and not until else None
     years = sorted({d["year"] for d in disposals}
                    | {y["year"] for y in p20} | {y["year"] for y in p22}
-                   | {year_of(r[0]) for r in conn.execute(
-                       "SELECT ts_utc FROM transactions WHERE ts_utc < ?",
-                       (utc_cutoff(until) if until else "9999",))}
-                   | {y for y, _ in carry if not until or y <= int(until[:4])})
+                   | set(tx_counts) | {y for y, _ in carry if not until or y <= int(until[:4])}
+                   | ({current_year} if current_year is not None else set()))
 
     out_years = []
     auto_carry = {"par23": Decimal(0), "par20": Decimal(0), "par22": Decimal(0)}
@@ -960,6 +965,7 @@ async def build_report(conn, fetcher=None, until=None):
 
         out_years.append({
             "year": y,
+            "transactionCount": tx_counts[y],
             "declaration": decl,
             "par23": {
                 "gain": gain,
@@ -1059,6 +1065,7 @@ async def build_report(conn, fetcher=None, until=None):
                         "Order-Daten. Originalexport prüfen und ggf. einzeln buchen.")
     return dec2str({
         "years": out_years,
+        "currentYear": current_year,
         "openLots": open_lots,
         "warnings": warn,
         "notes": notes,

@@ -196,3 +196,8 @@ Diese ZIP enthält den Dateistand nach `c86b1d6` (ohne `.git`).
 - Historische UTC-Kerzen paketweise (100 Tage), je Instrument wiederverwendet, neueste Tage zuerst. Anfragen gedrosselt; Rate-Limit-Fehler einmal wiederholen. Keine fremden Tageskurse verwenden.
 - Alte Fehlversuche (`miss`) werden ignoriert. Neue Fehlversuche nur fünf Minuten merken (`miss-v3`); im Steuer-Tab „Fehlende Kurse erneut laden“ löscht nur Fehlversuche, keine Buchungen oder validierten Kurse.
 - Teilwerte ausdrücklich als vorläufig markiert. Tatsächlicher Erfolg des erneuten OKX-Abrufs auf dem Gerät ist weiterhin zu kontrollieren.
+
+## Automatisches Steuerjahr (Build 2027-01-01.1)
+- Der Steuer-Tab und Steuerexport enthalten auch das aktuelle Kalenderjahr nach deutscher Zeit (MEZ/MESZ), selbst wenn es noch keine Buchung darin gibt. Keine künstliche Transaktion oder Änderung an der Datenbank.
+- Automatischer Verlustvortrag wird wie bisher berechnet. Historische Stichtagsberichte behalten ihren bisherigen Umfang. Beim Öffnen des Steuer-Tabs bzw. Wiederaufnehmen der App wird ein inzwischen gewechseltes Steuerjahr nachgeladen.
+- `python3 tests/test_tax_year_rollover.py` prüft Jahreswechsel um 23 UTC, leere Jahre, Vortrag, Stichtag und Wiederholung.

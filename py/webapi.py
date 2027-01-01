@@ -223,7 +223,7 @@ async def _route_get(path, query, conn):
         return await TAX.portfolio(conn, get_state(conn, "positions") or [], MK.eur_rate_on)
 
     if path == "/api/tax":
-        rep = await TAX.build_report(conn, fetcher=MK.eur_rate_on)
+        rep = await TAX.build_report(conn, fetcher=MK.eur_rate_on, include_current_year=True)
         fmt = (q.get("format") or [""])[0]
         if fmt in ("csv", "pdf") and rep["blocked"]:
             return {"__error__": "Steuerreport nicht belastbar. Bitte fehlende Kurse, FIFO-Bestände und offene Zuordnungen im Steuer-/Prüfen-Tab klären."}
@@ -343,7 +343,7 @@ async def _route_post(path, body, conn):
         # Only failed requests are removed, not confirmed prices or transactions.
         conn.execute("DELETE FROM price_cache WHERE source IN ('miss', 'miss-v3')")
         conn.commit()
-        return await TAX.build_report(conn, fetcher=MK.eur_rate_on)
+        return await TAX.build_report(conn, fetcher=MK.eur_rate_on, include_current_year=True)
 
     if path == "/api/preview":
         return analyse_csv(body.get("text", ""))

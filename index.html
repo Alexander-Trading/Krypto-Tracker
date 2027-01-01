@@ -897,7 +897,7 @@ const ORDER = ["unknown","par23","par20","par22","neutral"];
    Beim Start wird die aktuelle index.html ohne Cache geholt; traegt sie eine
    andere APP_BUILD-Kennung, wird einmalig unter neuer Adresse neu geladen.
    WICHTIG: APP_BUILD bei jeder Aenderung an index.html hochzaehlen. */
-const APP_BUILD="2026-12-26.2";
+const APP_BUILD="2027-01-01.1";
 (async function selfUpdate(){
   try{
     const url = new URL("index.html", location.href); url.search = "?nocache=" + Date.now();
@@ -1713,7 +1713,7 @@ function taxPanel(){
     <h3>Nichts zu berechnen</h3><p>Es sind noch keine Vorgänge erfasst.</p></div></div>`;
 
   const years = TAXR.years.map(y=>y.year);
-  if(YEAR == null || !years.includes(YEAR)) YEAR = years[years.length-1];
+  if(YEAR == null || !years.includes(YEAR)) YEAR = TAXR.currentYear ?? years[years.length-1];
   const y = TAXR.years.find(v=>v.year===YEAR);
 
   const blockers = [];
@@ -2096,13 +2096,14 @@ function taxPanel(){
     <div class="print-head"><h1 style="font-size:20px;margin:0">Steuerreport ${YEAR}</h1>
       <div class="mono" style="font-size:11px;color:#555">Krypto-Tracker · OKX ·
         erstellt ${dtm(TAXR.generatedAt)}</div></div>
-    ${years.length>1?`<div class="years noprint">${years.map(v=>
+    ${years.length?`<div class="years noprint">${years.map(v=>
       `<button class="ychip" data-y="${v}" aria-pressed="${v===YEAR}">${v}</button>`
     ).join("")}</div>`:""}
     ${blockers.length?`<div class="card" style="margin-bottom:12px">
       <div class="warn" style="margin:14px 20px"><b>Report noch nicht belastbar</b>
         ${blockers.map(esc).join("<br>")}
         ${TAXR.missingRatesCount?`<div style="margin-top:12px"><button class="act" id="retryRates">Fehlende Kurse erneut laden</button></div>`:""}</div></div>`:""}
+    ${y.transactionCount===0?`<div class="note" style="padding:0 20px 12px">Noch keine Buchungen für ${YEAR}. Vorhandene Verlustvorträge sind berücksichtigt.</div>`:""}
     ${(TAXR.notes||[]).length?`<div class="note" style="padding:0 20px 12px">${
       TAXR.notes.map(esc).join("<br>")}</div>`:""}
     <div class="taxgrid">${card23}${card20}${card22}</div>
@@ -2521,7 +2522,9 @@ document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     if(posAutoRefreshTimer){ clearInterval(posAutoRefreshTimer); posAutoRefreshTimer = null; }
   } else {
+    if(!STATE) return;
     managePosAutoRefresh();
+    if(TAB==="tax"||TAB==="dash") ensureCurrentTaxYear();
     if((TAB === "positions" || TAB === "dash") && (STATE.positions||[]).length) refreshMarket();
   }
 });
@@ -3004,7 +3007,26 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape" && !$("#taxDetail").classList.contains("hidden")) closeTaxDetail();
 });
 
-function go(tab){TAB=tab;render();}
+function currentGermanYear(){
+  return Number(new Intl.DateTimeFormat("en",{year:"numeric",timeZone:"Europe/Berlin"}).format(new Date()));
+}
+let taxReportPending=null;
+async function loadTaxReport(){
+  if(!taxReportPending){
+    taxReportPending=(async()=>{
+      const previous=TAXR?.currentYear;
+      const next=await api("/api/tax");
+      if(previous!=null && YEAR===previous && previous!==next.currentYear) YEAR=next.currentYear;
+      TAXR=next;
+    })().finally(()=>{taxReportPending=null;});
+  }
+  return taxReportPending;
+}
+function ensureCurrentTaxYear(){
+  if(!STATE || (TAXR && TAXR.currentYear===currentGermanYear())) return;
+  loadTaxReport().then(()=>{if(TAB==="tax"||TAB==="dash") render();}).catch(e=>console.warn("Steuerjahr:",e));
+}
+function go(tab){TAB=tab;render();if(tab==="tax") ensureCurrentTaxYear();}
 
 // Zyklus-Dashboard: eigenes Skript, erst beim ersten Oeffnen geladen
 let ZYK_LOAD = null;
@@ -3077,7 +3099,7 @@ async function refreshDerived(){
   try{ PF=await api("/api/portfolio"); }catch(e){ PF=null; }
   try{ FEES=await api("/api/fees"); }catch(e){ FEES=null; }
   if(TAB==="dash") render();
-  try{ TAXR=await api("/api/tax"); }catch(e){ TAXR=null; }
+  try{ await loadTaxReport(); }catch(e){ TAXR=null; }
   FUND = null;                       // Funding-Auswertung beim naechsten Anzeigen neu
   if(TAB==="dash"||TAB==="tax"||TAB==="positions") render();
 }
